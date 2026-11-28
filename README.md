@@ -151,6 +151,22 @@ W aplikacji moderator przenosi sprzęt listą w kolumnie „Przenieś do”, a a
 
 Rola użytkownika jest zapisana w tabeli `user` (`role_id`). Dane kont logowania nie są opisane w tym README i należy utworzyć je dla własnego środowiska.
 
+## Import i eksport CSV
+
+Na stronie ewidencji przycisk **Eksportuj CSV** pobiera wszystkie sprzęty z listy, również te ukryte przez bieżące wyszukiwanie lub filtry. Eksport zawiera nagłówki i pola: `inventory_number`, `manufacturer`, `model`, `purchase_date`, `purchase_price`, `location_id`, `status_id` oraz `assigned_to`. Plik jest kodowany jako UTF-8 i używa średnika jako separatora.
+
+Przycisk **Importuj CSV** jest dostępny dla administratora. Wybierz plik `.csv`; aplikacja sprawdza jego wiersze i dodaje je jako nowe pozycje. Import nie edytuje istniejących sprzętów. Wiersze są przetwarzane osobno: błędne pozycje (na przykład z powtórzonym numerem inwentarzowym lub nieistniejącym ID lokalizacji/użytkownika) są pomijane, a po zakończeniu wyświetla się liczba dodanych pozycji i błędy z numerami wierszy. Poprawne wiersze mogą zostać dodane nawet wtedy, gdy inne wiersze pliku zawierają błędy.
+
+Wymagany jest nagłówek `inventory_number`; pozostałe kolumny są opcjonalne. Pusty `status_id` przyjmuje domyślną wartość `1`. `purchase_date` podawaj w formacie `RRRR-MM-DD`, `purchase_price` jako nieujemną liczbę, a `location_id` i `assigned_to` jako ID istniejącej lokalizacji i użytkownika. ID w pliku eksportu można wykorzystać jako wzór. Import akceptuje pliki rozdzielane średnikami lub przecinkami; przy średnikach cena może używać przecinka dziesiętnego.
+
+Przykładowy plik:
+
+```csv
+inventory_number;manufacturer;model;purchase_date;purchase_price;location_id;status_id;assigned_to
+DEMO-001;Dell;Latitude 5450;2024-02-14;3299,00;;1;
+DEMO-002;Lenovo;ThinkPad E14;2023-09-20;2799,00;;1;
+```
+
 ## Testy
 
 Z katalogu głównego projektu uruchom:
