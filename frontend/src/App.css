@@ -587,13 +587,58 @@ tbody tr:last-child td {
 }
 
 .add-button {
-  display: block;
-  margin: 12px;
+  margin: 0;
 }
 
 .sort-select {
-  display: block;
-  margin: 12px;
+  margin-left: auto;
+}
+
+.items-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+}
+
+.items-toolbar .sort-select {
+  margin: 0 0 0 auto;
+}
+
+.csv-button {
+  padding: 7px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.csv-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.csv-file-input {
+  display: none;
+}
+
+.items-csv-help {
+  padding: 0 12px 12px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.items-import-result {
+  padding: 0 12px 12px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.items-import-result ul {
+  margin: 6px 0 0 20px;
+  color: #bd3030;
 }
 
 .main > .items.with-actions th,

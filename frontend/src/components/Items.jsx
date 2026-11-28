@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { deleteItem, getItemsWithDetails, getLocations, getUsers, moveItem } from '../api/items'
+import { useEffect, useRef, useState } from 'react'
+import { createItem, deleteItem, getItemsWithDetails, getLocations, getUsers, moveItem } from '../api/items'
+import { createItemsCsv, itemFromCsvRow, parseItemsCsv } from '../utils/itemsCsv'
 import ItemForm from './ItemForm'
 
 const statusLabels = {
@@ -41,6 +42,9 @@ function Items({ role, search, statusFilter, assignedFilter, onAssignedUsersChan
   const [showForm, setShowForm] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
   const [sortBy, setSortBy] = useState('inventory_number')
+  const [isImporting, setIsImporting] = useState(false)
+  const [importResult, setImportResult] = useState(null)
+  const importInputRef = useRef(null)
 
   const canMove = role === 'admin' || role === 'manager'
   const isAdmin = role === 'admin'
@@ -134,6 +138,52 @@ function Items({ role, search, statusFilter, assignedFilter, onAssignedUsersChan
     }
   }
 
+  function handleExport() {
+    const blob = new Blob([createItemsCsv(items)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `ewidencja-sprzetu-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+
+  async function handleImport(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setIsImporting(true)
+    setImportResult(null)
+
+    try {
+      const records = parseItemsCsv(await file.text())
+      const [availableLocations, availableUsers] = await Promise.all([getLocations(), getUsers()])
+      const locationIds = new Set(availableLocations.map((location) => Number(location.id)))
+      const userIds = new Set(availableUsers.map((user) => Number(user.id)))
+      const errors = []
+      let imported = 0
+
+      for (const record of records) {
+        try {
+          await createItem(itemFromCsvRow(record.values, { locationIds, userIds }))
+          imported += 1
+        } catch (importError) {
+          errors.push(`Wiersz ${record.line}: ${importError.message}`)
+        }
+      }
+
+      if (imported > 0) {
+        await loadItems()
+      }
+      setImportResult({ imported, total: records.length, errors })
+    } catch (importError) {
+      setImportResult({ fatalError: importError.message, errors: [] })
+    } finally {
+      setIsImporting(false)
+    }
+  }
+
   if (isLoading) {
     return <p className="items-message">Ładowanie sprzętu...</p>
   }
@@ -145,11 +195,6 @@ function Items({ role, search, statusFilter, assignedFilter, onAssignedUsersChan
   let tableClass = 'table-wrapper items'
   if (canMove) {
     tableClass = 'table-wrapper items with-actions'
-  }
-
-  let addButton = null
-  if (isAdmin && !showForm) {
-    addButton = <button className="add-button" type="button" onClick={openForm}>Dodaj sprzęt</button>
   }
 
   // Zmieniono: formularz renderuje się jako elegancki box na środku ekranu (modal)
@@ -213,13 +258,64 @@ function Items({ role, search, statusFilter, assignedFilter, onAssignedUsersChan
 
   return (
     <div className={tableClass}>
-      {addButton}
+      <div className="items-toolbar">
+        {isAdmin && !showForm && (
+          <button className="add-button" type="button" onClick={openForm}>Dodaj sprzęt</button>
+        )}
+        {isAdmin && (
+          <>
+            <button
+              className="csv-button"
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              disabled={isImporting}
+            >
+              {isImporting ? 'Importowanie...' : 'Importuj CSV'}
+            </button>
+            <input
+              ref={importInputRef}
+              className="csv-file-input"
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImport}
+              disabled={isImporting}
+              aria-label="Wybierz plik CSV do importu"
+            />
+          </>
+        )}
+        <button className="csv-button" type="button" onClick={handleExport} disabled={items.length === 0}>
+          Eksportuj CSV
+        </button>
+        <select className="sort-select" value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+          <option value="inventory_number">Sortuj: numer inwentarzowy</option>
+          <option value="manufacturer">Sortuj: producent</option>
+          <option value="model">Sortuj: model</option>
+        </select>
+      </div>
+      {isAdmin && (
+        <p className="items-csv-help">
+          CSV: wymagane inventory_number; opcjonalnie manufacturer, model, purchase_date (RRRR-MM-DD),
+          purchase_price, location_id, status_id (1–5), assigned_to. ID znajdziesz w eksporcie.
+        </p>
+      )}
+      {importResult && (
+        <div className="items-import-result" role={importResult.errors.length ? 'alert' : 'status'}>
+          {importResult.fatalError ? (
+            <p>Import przerwany: {importResult.fatalError}</p>
+          ) : (
+            <p>Import zakończony: dodano {importResult.imported} z {importResult.total} pozycji.</p>
+          )}
+          {importResult.errors.length > 0 && (
+            <ul>
+              {importResult.errors.slice(0, 10).map((message) => <li key={message}>{message}</li>)}
+            </ul>
+          )}
+          {importResult.errors.length > 10 && (
+            <p>Pozostałe błędy pominięto ({importResult.errors.length - 10}).</p>
+          )}
+        </div>
+      )}
       {form}
-      <select className="sort-select" value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-        <option value="inventory_number">Sortuj: numer inwentarzowy</option>
-        <option value="manufacturer">Sortuj: producent</option>
-        <option value="model">Sortuj: model</option>
-      </select>
       <table>
         <thead>
           <tr>
