@@ -175,6 +175,10 @@
   display: contents;
 }
 
+.scanner-view {
+  min-height: 240px;
+}
+
 .menu-backdrop {
   position: fixed;
   inset: 56px 0 0;

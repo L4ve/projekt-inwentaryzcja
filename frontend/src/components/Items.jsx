@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { deleteItem, getItemsWithDetails, getLocations, getUsers, moveItem } from '../api/items'
 import ItemForm from './ItemForm'
+import Scanner from './Scanner'
 
 const statusLabels = {
   active: { label: 'Aktywny', variant: 'active' },
@@ -72,6 +73,8 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   const [deletingItemId, setDeletingItemId] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
+  const [showScanner, setShowScanner] = useState(false)
+  const [scannedNumber, setScannedNumber] = useState('')
   const [sortBy, setSortBy] = useState('inventory_number')
 
   const canMove = role === 'manager'
@@ -120,15 +123,30 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   }, [items, onAssignedUsersChange])
 
   useEffect(() => {
-    document.body.style.overflow = showForm ? 'hidden' : ''
+    document.body.style.overflow = showForm || showScanner ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
-  }, [showForm])
+  }, [showForm, showScanner])
 
   function openForm() {
     setEditingItem(null)
+    setScannedNumber('')
     setShowForm(true)
+  }
+
+  function handleScan(code) {
+    setShowScanner(false)
+    onStatusFilterChange('Wszystkie')
+    onAssignedFilterChange('Wszyscy')
+    const found = items.some((item) => item.inventory_number === code)
+    if (!found && isAdmin) {
+      setEditingItem(null)
+      setScannedNumber(code)
+      setShowForm(true)
+    } else {
+      onSearchChange(code)
+    }
   }
 
   function closeForm() {
@@ -203,10 +221,20 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
     )
   }
 
+  let scanButton = null
+  if (isAdmin || canMove) {
+    scanButton = (
+      <button className="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-2 ms-auto" type="button" onClick={() => setShowScanner(true)}>
+        <i className="bi bi-upc-scan" />
+        Skanuj
+      </button>
+    )
+  }
+
   let addButton = null
   if (isAdmin && !showForm) {
     addButton = (
-      <button className="btn btn-primary d-flex align-items-center justify-content-center gap-2 ms-auto" type="button" onClick={openForm}>
+      <button className="btn btn-primary d-flex align-items-center justify-content-center gap-2" type="button" onClick={openForm}>
         <i className="bi bi-plus-lg" />
         Dodaj sprzęt
       </button>
@@ -225,6 +253,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
             <ItemForm
               key={editingItem?.id || 'new'}
               item={editingItem}
+              scannedNumber={scannedNumber}
               locations={locations}
               users={users}
               onSaved={handleSaved}
@@ -277,8 +306,9 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
 
   return (
     <>
-      <Toolbar {...toolbarProps}>{addButton}</Toolbar>
+      <Toolbar {...toolbarProps}>{scanButton}{addButton}</Toolbar>
       {form}
+      {showScanner && <Scanner onScan={handleScan} onClose={() => setShowScanner(false)} />}
       <div className="card items-card overflow-hidden">
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0 items-table">
