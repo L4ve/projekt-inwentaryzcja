@@ -20,6 +20,9 @@ function Sidebar({ activePage, setActivePage, isAdmin, isOpen }) {
       <NavItem page="equipment" activePage={activePage} setActivePage={setActivePage} icon="bi-table">
         Sprzęt
       </NavItem>
+      <NavItem page="inventory" activePage={activePage} setActivePage={setActivePage} icon="bi-clipboard-check">
+        Inwentaryzacja
+      </NavItem>
       <NavItem page="logs" activePage={activePage} setActivePage={setActivePage} icon="bi-list-ul">
         Logi
       </NavItem>

@@ -4,6 +4,7 @@ import Sidebar from "./components/sidebar";
 import Login from "./components/Login";
 import Items from "./components/Items";
 import AccessPage from "./pages/accessPage";
+import InventoryPage from "./pages/inventoryPage";
 
 const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "" : "http://localhost:4000");
 
@@ -108,6 +109,10 @@ function App() {
               assignedUsers={assignedUsers}
               onAssignedUsersChange={setAssignedUsers}
             />
+          )}
+
+          {activePage === "inventory" && (
+            user ? <InventoryPage /> : <h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
           )}
 
           {activePage === "logs" && (

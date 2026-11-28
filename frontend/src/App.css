@@ -96,6 +96,11 @@
   width: auto;
 }
 
+.toolbar .search .scan-button {
+  flex: none;
+  width: 40px;
+}
+
 .toolbar .sort-select {
   flex-basis: 225px;
 }
@@ -177,6 +182,36 @@
 
 .scanner-view {
   min-height: 240px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.inventory-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.label-print svg {
+  display: block;
+  max-width: 100%;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .label-print,
+  .label-print * {
+    visibility: visible;
+  }
+
+  .label-print {
+    position: fixed;
+    top: 0;
+    left: 0;
+  }
 }
 
 .menu-backdrop {
