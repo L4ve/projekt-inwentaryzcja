@@ -5,6 +5,7 @@ import Login from "./components/Login";
 import Items from "./components/Items";
 import AccessPage from "./pages/accessPage";
 import InventoryPage from "./pages/inventoryPage";
+import { useEffect, useState } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "" : "http://localhost:4000");
 
@@ -55,6 +56,15 @@ function App() {
     return <Login apiUrl={API_URL} onLogin={handleLogin} onBack={() => setActivePage("equipment")} />;
   }
 
+  const [theme, setTheme] = useState(
+    localStorage.getItem("theme") || "light"
+  );
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("theme", theme);
+  }, [theme]);
+
   return (
     <>
       <header className="topbar sticky-top d-flex align-items-center justify-content-between gap-3 px-3 px-md-4 bg-white border-bottom">
@@ -62,7 +72,21 @@ function App() {
           <i className="bi bi-box-seam text-primary fs-5" />
           <span>Ewidencja Sprzętu</span>
         </div>
+
         <div className="d-flex align-items-center gap-3">
+
+          <button
+            className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2"
+            type="button"
+            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+            aria-label="Zmień motyw"
+          >
+            <i className={theme === "light" ? "bi bi-moon" : "bi bi-sun"} />
+            <span className="d-none d-sm-inline">
+              {theme === "light" ? "Ciemny motyw" : "Jasny motyw"}
+            </span>
+          </button>
+
           {user ? (
             <>
               <div className="d-flex align-items-center gap-2" title={`Rola: ${role.toUpperCase()}`}>
@@ -86,6 +110,7 @@ function App() {
               <span className="d-none d-sm-inline">Panel logowania</span>
             </button>
           )}
+
           {user && (
             <button className="btn btn-outline-secondary btn-sm d-sm-none" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu" aria-expanded={menuOpen}>
               <i className={menuOpen ? "bi bi-x-lg" : "bi bi-list"} />
@@ -93,9 +118,12 @@ function App() {
           )}
         </div>
       </header>
+
       {menuOpen && <div className="menu-backdrop d-sm-none" onClick={() => setMenuOpen(false)} />}
+
       <div className="d-flex flex-column flex-xl-row flex-grow-1">
         {user && <Sidebar activePage={activePage} setActivePage={goToPage} isAdmin={role === "admin"} isOpen={menuOpen} />}
+
         <main className="main flex-grow-1 p-3 p-md-4">
           {activePage === "equipment" && (
             <Items
@@ -125,6 +153,7 @@ function App() {
         </main>
       </div>
     </>
+
   );
 }
 

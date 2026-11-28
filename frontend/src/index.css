@@ -1,30 +1,359 @@
+
+/* ==============================
+   MOTYW JASNY
+============================== */
+
 :root {
-  --bs-font-sans-serif: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --bs-font-monospace: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --bs-body-font-size: 0.875rem;
-  --bs-body-color: #1a1d23;
-  --bs-secondary-color: #5b6270;
-  --bs-tertiary-bg: #f7f8fa;
-  --bs-border-color: #e3e5e9;
-  --bs-border-radius: 6px;
-  --bs-primary: #0e7c66;
-  --bs-primary-rgb: 14, 124, 102;
-  --bs-danger: #b42318;
-  --bs-danger-rgb: 180, 35, 24;
-  --bs-success-text-emphasis: #0a5e4e;
-  --bs-link-color: #0e7c66;
-  --bs-link-color-rgb: 14, 124, 102;
-  --bs-link-hover-color: #0b6a57;
-  --bs-link-hover-color-rgb: 11, 106, 87;
-  -webkit-font-smoothing: antialiased;
+  --bg-color: #f5f7fb;
+  --text-color: #252b36;
+  --card-bg: #ffffff;
+  --table-bg: #ffffff;
+  --table-text: #252b36;
+  --border-color: #e2e8f0;
+  --input-bg: #ffffff;
+  --modal-bg: #ffffff;
+  --header-bg: #ffffff;
+  --secondary-text: #64748b;
+  --hover-bg: #f1f5f9;
+  --shadow: 0 4px 15px rgba(0, 0, 0, 0.04);
 }
 
+/* ==============================
+   MOTYW CIEMNY
+============================== */
+
+[data-theme="dark"] {
+  --bg-color: #111827;
+  --text-color: #e5e7eb;
+  --card-bg: #1f2937;
+  --table-bg: #1f2937;
+  --table-text: #e5e7eb;
+  --border-color: #374151;
+  --input-bg: #111827;
+  --modal-bg: #1f2937;
+  --header-bg: #1f2937;
+  --secondary-text: #9ca3af;
+  --hover-bg: #374151;
+  --shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+/* ==============================
+   PODSTAWY APLIKACJI
+============================== */
+
 body {
-  background-color: #f2f3f5;
+  background: var(--bg-color);
+  color: var(--text-color);
+  transition: background 0.25s ease, color 0.25s ease;
 }
 
 #root {
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+  min-height: 100vh;
+}
+
+[data-theme="dark"] body {
+  background: var(--bg-color);
+}
+
+/* ==============================
+   NAGŁÓWEK
+============================== */
+
+.topbar {
+  background: var(--header-bg) !important;
+  color: var(--text-color);
+  border-color: var(--border-color) !important;
+  min-height: 65px;
+  box-shadow: var(--shadow);
+  transition: background 0.25s ease;
+}
+
+.topbar span {
+  color: var(--text-color);
+}
+
+[data-theme="dark"] .topbar .text-secondary {
+  color: var(--secondary-text) !important;
+}
+
+/* ==============================
+   GŁÓWNA ZAWARTOŚĆ
+============================== */
+
+.main {
+  background: var(--bg-color);
+  color: var(--text-color);
+  min-height: calc(100vh - 65px);
+}
+
+[data-theme="dark"] .main h1,
+[data-theme="dark"] .main h2,
+[data-theme="dark"] .main h3,
+[data-theme="dark"] .main h4,
+[data-theme="dark"] .main h5,
+[data-theme="dark"] .main p,
+[data-theme="dark"] .main label {
+  color: var(--text-color);
+}
+
+/* ==============================
+   KARTY I KONTENERY
+============================== */
+
+.card,
+.form-container,
+.modal-content,
+.dropdown-menu {
+  background: var(--card-bg);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+[data-theme="dark"] .card-header,
+[data-theme="dark"] .card-footer {
+  background: #273449;
+  color: var(--text-color);
+  border-color: var(--border-color);
+}
+
+/* ==============================
+   TABELE
+============================== */
+
+table,
+.table {
+  background: var(--table-bg);
+  color: var(--table-text);
+  border-color: var(--border-color);
+  border-radius: 10px;
+}
+
+.table > :not(caption) > * > * {
+  background-color: var(--table-bg);
+  color: var(--table-text);
+  border-color: var(--border-color);
+  padding: 12px 14px;
+}
+
+[data-theme="dark"] .table {
+  --bs-table-bg: var(--table-bg);
+  --bs-table-color: var(--table-text);
+  --bs-table-border-color: var(--border-color);
+  --bs-table-striped-bg: #273449;
+  --bs-table-striped-color: #e5e7eb;
+  --bs-table-hover-bg: #334155;
+  --bs-table-hover-color: #ffffff;
+}
+
+[data-theme="dark"] .table thead th {
+  background: #273449;
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .table tbody tr:hover td {
+  background: var(--hover-bg);
+}
+
+/* ==============================
+   FORMULARZE
+============================== */
+
+.form-control,
+.form-select,
+input,
+select,
+textarea {
+  background-color: var(--input-bg);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-control:focus,
+.form-select:focus,
+input:focus,
+select:focus,
+textarea:focus {
+  background-color: var(--input-bg);
+  color: var(--text-color);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+  color: #9ca3af;
+}
+
+[data-theme="dark"] .form-control:disabled,
+[data-theme="dark"] .form-select:disabled {
+  background: #273449;
+  color: #9ca3af;
+}
+
+/* ==============================
+   PRZYCISKI
+============================== */
+
+.btn {
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.btn-primary:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+[data-theme="dark"] .btn-outline-secondary {
+  color: #d1d5db;
+  border-color: #4b5563;
+}
+
+[data-theme="dark"] .btn-outline-secondary:hover {
+  background: #374151;
+  color: #ffffff;
+  border-color: #6b7280;
+}
+
+/* ==============================
+   MODALE
+============================== */
+
+[data-theme="dark"] .modal-content {
+  background: var(--modal-bg);
+  color: var(--text-color);
+  border-color: var(--border-color);
+}
+
+[data-theme="dark"] .modal-header,
+[data-theme="dark"] .modal-footer {
+  border-color: var(--border-color);
+}
+
+[data-theme="dark"] .modal-title {
+  color: var(--text-color);
+}
+
+[data-theme="dark"] .btn-close {
+  filter: invert(1);
+}
+
+/* ==============================
+   MENU I LISTY
+============================== */
+
+[data-theme="dark"] .dropdown-item {
+  color: var(--text-color);
+}
+
+[data-theme="dark"] .dropdown-item:hover {
+  background: var(--hover-bg);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .list-group-item {
+  background: var(--card-bg);
+  color: var(--text-color);
+  border-color: var(--border-color);
+}
+
+/* ==============================
+   SIDEBAR
+============================== */
+
+[data-theme="dark"] .sidebar {
+  background: var(--card-bg);
+  color: var(--text-color);
+  border-color: var(--border-color);
+}
+
+[data-theme="dark"] .sidebar a,
+[data-theme="dark"] .sidebar button {
+  color: var(--text-color);
+}
+
+[data-theme="dark"] .sidebar a:hover,
+[data-theme="dark"] .sidebar button:hover {
+  background: var(--hover-bg);
+}
+
+/* ==============================
+   LOGOWANIE
+============================== */
+
+.login-container {
+  background: var(--bg-color);
+  color: var(--text-color);
+}
+
+[data-theme="dark"] .login-container {
+  background: var(--bg-color);
+}
+
+[data-theme="dark"] .login-container .card {
+  background: var(--card-bg);
+  border-color: var(--border-color);
+}
+
+/* ==============================
+   TEKSTY I OBRAMOWANIA
+============================== */
+
+[data-theme="dark"] .text-dark {
+  color: #e5e7eb !important;
+}
+
+[data-theme="dark"] .text-muted,
+[data-theme="dark"] .text-secondary {
+  color: var(--secondary-text) !important;
+}
+
+[data-theme="dark"] .border,
+[data-theme="dark"] .border-bottom,
+[data-theme="dark"] .border-top {
+  border-color: var(--border-color) !important;
+}
+
+[data-theme="dark"] .bg-white {
+  background-color: var(--card-bg) !important;
+}
+
+[data-theme="dark"] .bg-light {
+  background-color: #273449 !important;
+}
+
+[data-theme="dark"] .vr {
+  background-color: var(--border-color);
+}
+
+/* ==============================
+   PRZEJŚCIA
+============================== */
+
+.card,
+.modal-content,
+.table,
+.form-control,
+.form-select,
+.sidebar,
+.topbar,
+button {
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease;
 }
