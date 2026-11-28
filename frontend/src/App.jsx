@@ -5,7 +5,6 @@ import Login from "./components/Login";
 import Items from "./components/Items";
 import AccessPage from "./pages/accessPage";
 import InventoryPage from "./pages/inventoryPage";
-import { useEffect, useState } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "" : "http://localhost:4000");
 
@@ -18,6 +17,15 @@ function App() {
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useState(
+    localStorage.getItem("theme") || "light"
+  );
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.setAttribute("data-bs-theme", theme);
+    localStorage.setItem("theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     fetch(`${API_URL}/api/auth/me`, { credentials: "include" })
@@ -56,24 +64,15 @@ function App() {
     return <Login apiUrl={API_URL} onLogin={handleLogin} onBack={() => setActivePage("equipment")} />;
   }
 
-  const [theme, setTheme] = useState(
-    localStorage.getItem("theme") || "light"
-  );
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("theme", theme);
-  }, [theme]);
-
   return (
     <>
       <header className="topbar sticky-top d-flex align-items-center justify-content-between gap-3 px-3 px-md-4 bg-white border-bottom">
-        <div className="d-flex align-items-center gap-2 fw-semibold text-nowrap">
+        <div className="topbar-brand d-flex align-items-center gap-2 fw-semibold text-nowrap">
           <i className="bi bi-box-seam text-primary fs-5" />
           <span>Ewidencja Sprzętu</span>
         </div>
 
-        <div className="d-flex align-items-center gap-3">
+        <div className="topbar-actions d-flex align-items-center gap-3">
 
           <button
             className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2"
