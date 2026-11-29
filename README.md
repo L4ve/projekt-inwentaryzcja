@@ -44,7 +44,7 @@ Copy-Item backend/server/.env.example backend/server/.env
   npm run db:up
   ```
 
-  Skrypt uruchamia usługę MySQL z pliku [`docker-compose.yml`](./docker-compose.yml) i czeka na jej gotowość. Przy pierwszym utworzeniu wolumenu Docker wykona [`backend/inventory_db.sql`](./backend/inventory_db.sql). Dane są przechowywane w wolumenie i nie są importowane ponownie przy zwykłym restarcie.
+  Skrypt uruchamia usługę MySQL z pliku [`docker-compose.yml`](./docker-compose.yml) i czeka na jej gotowość. Przy pierwszym utworzeniu wolumenu Docker wykona [`backend/inventory_db.sql`](./backend/inventory_db.sql) (tabele i dane słownikowe), a potem [`backend/example_data.sql`](./backend/example_data.sql) (przykładowy sprzęt i konta testowe). Dane są przechowywane w wolumenie i nie są importowane ponownie przy zwykłym restarcie.
 
   Aby całkowicie odtworzyć bazę razem z usunięciem danych, użyj:
 
@@ -149,7 +149,7 @@ Odczyt listy sprzętu jest publiczny i nie wymaga logowania. Logowanie (po adres
 
 W aplikacji moderator przenosi sprzęt listą w kolumnie „Przenieś do”, a admin zmienia lokalizację w formularzu edycji. Admin dodaje sprzęt przyciskiem „Dodaj sprzęt”, edytuje go przyciskiem „Edytuj” i usuwa przyciskiem „Usuń” w tabeli (po potwierdzeniu), a konta użytkowników zakłada w zakładce „Zarządzanie Dostępem”. Tabelę można przeszukiwać, filtrować po statusie oraz roli przypisanego użytkownika i sortować (rosnąco) po numerze inwentarzowym, producencie lub modelu. Uprawnienia są sprawdzane po stronie backendu, więc osoba bez odpowiedniej roli dostaje błąd `403`, nawet gdy wywoła API bezpośrednio.
 
-Rola użytkownika jest zapisana w tabeli `user` (`role_id`). Dane kont logowania nie są opisane w tym README i należy utworzyć je dla własnego środowiska.
+Rola użytkownika jest zapisana w tabeli `user` (`role_id`). Plik `backend/example_data.sql` dodaje 3 konta testowe: `admin@example.com`, `manager@example.com` i `user@example.com`, wszystkie z hasłem `haslo123`. Służą tylko do lokalnego rozwoju – na produkcji tego pliku nie importuj i załóż własne konto admina.
 
 ## Import i eksport CSV
 
