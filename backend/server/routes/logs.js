@@ -12,7 +12,7 @@ router.get('/', requireAuth, adminOrManager, async (req, res) => {
         { model: AuditAction, as: 'action', attributes: ['name'] },
         { model: Item, as: 'item', attributes: ['inventory_number'] },
       ],
-      order: [['created_at', 'DESC']],
+      order: [['created_at', 'DESC'], ['id', 'DESC']],
       limit: 200,
     })
 

@@ -7,108 +7,205 @@ Prosta aplikacja do ewidencji sprzętu.
 - Frontend: React + Vite
 - Backend: Node.js + Express, MySQL
 
-## Wymagania
-
-- Node.js,
-- npm,
-- Docker Desktop.
-
 ## Adres railway
 
 https://inwentaryzacja-frontend.up.railway.app
 
-## Instalacja
+## Uruchomienie krok po kroku
 
-Wymagany jest Node.js 20 lub nowszy, npm oraz Docker Desktop. Poniższa procedura działa na świeżo sklonowanym repozytorium:
+Instrukcja jest dla Windows. Wykonaj kroki po kolei i wybierz jeden wariant bazy danych:
+
+- **A: Windows + XAMPP**
+- **B: Windows + Docker**
+
+Warianty różnią się tylko krokami 3 i 4 oraz sposobem uruchamiania bazy.
+
+### Wymagania
+
+- Git,
+- Node.js w wersji 20.19 lub nowszej z linii 20 albo 22.12 i nowszy (npm instaluje się razem z Node.js),
+- **A:** XAMPP albo **B:** Docker Desktop (z WSL 2, patrz niżej).
+
+Komendy wpisuj w PowerShellu. Wersję Node.js sprawdzisz komendą `node -v`.
+
+### 1. Pobierz projekt
 
 ```powershell
-git clone -b 'nazwa branch' https://github.com/L4ve/projekt-inwentaryzcja.git
+git clone -b staging https://github.com/L4ve/projekt-inwentaryzcja.git
 cd projekt-inwentaryzcja
+```
 
+Wszystkie kolejne komendy uruchamiaj w tym folderze (głównym folderze projektu).
+
+### 2. Zainstaluj zależności
+
+```powershell
 npm install --prefix backend/server
 npm install --prefix frontend
 ```
 
-Po instalacji zależności utwórz lokalną konfigurację backendu:
+### 3. Utwórz plik `.env`
 
 ```powershell
 Copy-Item backend/server/.env.example backend/server/.env
 ```
 
-## Konfiguracja bazy danych
+Potem, zależnie od wariantu:
 
-1. Uruchom Docker Desktop.
-2. Z katalogu głównego projektu uruchom bazę danych:
-
-  ```powershell
-  npm run db:up
-  ```
-
-  Skrypt uruchamia usługę MySQL z pliku [`docker-compose.yml`](./docker-compose.yml) i czeka na jej gotowość. Przy pierwszym utworzeniu wolumenu Docker wykona [`backend/inventory_db.sql`](./backend/inventory_db.sql) (tabele i dane słownikowe), a potem [`backend/example_data.sql`](./backend/example_data.sql) (przykładowy sprzęt i konta testowe). Dane są przechowywane w wolumenie i nie są importowane ponownie przy zwykłym restarcie.
-
-  Aby całkowicie odtworzyć bazę razem z usunięciem danych, użyj:
+- **A (XAMPP):** otwórz plik w Notatniku:
 
   ```powershell
-  npm run db:reset
+  notepad backend/server/.env
   ```
 
-  `FRONTEND_ORIGIN` jest adresem frontendu, któremu backend zezwala na połączenie. Nie dodawaj pliku `.env` do repozytorium ani nie umieszczaj w nim haseł w dokumentacji.
+  W XAMPP użytkownik `root` domyślnie nie ma hasła. Zmień linię z hasłem tak, żeby po znaku `=` nic nie było, i zapisz plik:
 
-## Uruchomienie
+  ```text
+  DB_PASSWORD=
+  ```
 
-### Baza danych
+  Jeśli masz ustawione własne hasło do MySQL, wpisz je w tym miejscu.
 
-Z katalogu głównego projektu:
+- **B (Docker):** niczego nie zmieniaj. Wartości z przykładu pasują do bazy z Dockera.
+
+| Zmienna | Znaczenie |
+| --- | --- |
+| `DB_HOST`, `DB_PORT` | Adres i port serwera MySQL |
+| `DB_NAME` | Nazwa bazy. Plik SQL tworzy bazę `inwentarz` |
+| `DB_USER`, `DB_PASSWORD` | Dane logowania do MySQL |
+| `FRONTEND_ORIGIN` | Adres frontendu, któremu backend pozwala się łączyć |
+
+Pliku `.env` nie dodawaj do repozytorium.
+
+### 4. Przygotuj bazę danych
+
+Wykonaj **tylko swój wariant**.
+
+#### A. Windows + XAMPP
+
+Importujesz dwa pliki, w tej kolejności:
+
+1. `backend/inventory_db.sql`: tabele i dane słownikowe,
+2. `backend/example_data.sql`: przykładowy sprzęt i konta testowe. Bez tego pliku lista jest pusta i nie ma kont do logowania. Służy tylko do pracy lokalnej.
+
+> **Uwaga:** import `inventory_db.sql` usuwa istniejącą bazę `inwentarz` razem z danymi i tworzy ją od nowa. Wykonuje się go przy pierwszej instalacji. Powtórz go tylko wtedy, gdy chcesz przywrócić dane początkowe albo zmienił się schemat bazy. `example_data.sql` importuj tylko raz po każdym imporcie `inventory_db.sql`.
+
+1. Otwórz **XAMPP Control Panel**.
+2. Kliknij **Start** przy **Apache** i przy **MySQL**.
+3. Przy MySQL kliknij **Admin**. Otworzy się phpMyAdmin.
+4. Na stronie głównej phpMyAdmin wejdź w zakładkę **Import**. Nie wybieraj wcześniej żadnej bazy.
+5. Wybierz plik `backend/inventory_db.sql` z folderu projektu i kliknij **Import** (w niektórych wersjach **Wykonaj**).
+6. Po udanym imporcie na liście po lewej pojawi się baza `inwentarz`. Jeśli jej nie widzisz, odśwież stronę.
+7. Wróć na stronę główną phpMyAdmin i w ten sam sposób zaimportuj `backend/example_data.sql`.
+
+Zamiast phpMyAdmin możesz użyć terminala. W głównym folderze projektu, przy uruchomionym MySQL, wpisz:
+
+```powershell
+cmd /c "C:\xampp\mysql\bin\mysql.exe -u root < backend\inventory_db.sql"
+cmd /c "C:\xampp\mysql\bin\mysql.exe -u root < backend\example_data.sql"
+```
+
+Jeśli `root` ma hasło, dopisz `-p` po `-u root`. Jeśli XAMPP jest zainstalowany w innym folderze, popraw ścieżkę.
+
+#### B. Windows + Docker
+
+Docker Desktop na Windows zwykle korzysta z WSL 2 (Windows Subsystem for Linux). Jeśli Docker Desktop zgłasza brak WSL albo prosi o jego aktualizację, otwórz PowerShell **jako administrator** i zainstaluj WSL:
+
+```powershell
+wsl --install
+```
+
+Jeśli WSL jest już zainstalowany, zaktualizuj go:
+
+```powershell
+wsl --update
+```
+
+Po instalacji uruchom komputer ponownie. Jeśli Docker nadal nie startuje i zgłasza problem z wirtualizacją, trzeba ją włączyć w ustawieniach BIOS/UEFI komputera.
+
+1. Uruchom **Docker Desktop** i poczekaj, aż będzie gotowy.
+2. Jeśli masz też XAMPP, zatrzymaj w nim MySQL (**Stop**). Oba używają portu `3306`.
+3. W głównym folderze projektu wpisz:
 
 ```powershell
 npm run db:up
 ```
 
-### Backend
+Komenda uruchamia MySQL z pliku [`docker-compose.yml`](./docker-compose.yml) i czeka, aż baza będzie gotowa. Przy pierwszym utworzeniu wolumenu Docker sam wykona [`backend/inventory_db.sql`](./backend/inventory_db.sql) (tabele i dane słownikowe), a potem [`backend/example_data.sql`](./backend/example_data.sql) (przykładowy sprzęt i konta testowe). Dane są przechowywane w wolumenie i nie są importowane ponownie przy zwykłym restarcie.
 
-W osobnym terminalu:
+### 5. Uruchom backend
 
-```powershell
-cd backend/server
-npm run dev
-```
-
-Można też uruchomić backend z katalogu głównego:
+W głównym folderze projektu:
 
 ```powershell
 npm run dev:backend
 ```
 
-API będzie dostępne pod adresem:
+Gdy zobaczysz `API działa na porcie 4000`, backend działa. **Nie zamykaj tego terminala.** Możesz sprawdzić go w przeglądarce pod adresem http://localhost:4000/api/status.
 
-```text
-http://localhost:4000
-```
+Backend nie przeładowuje się sam. Po zmianie jego kodu zatrzymaj go (`Ctrl+C`) i uruchom ponownie.
 
-Obecna konfiguracja serwera korzysta ze stałego portu `4000`.
+### 6. Uruchom frontend
 
-### Frontend
-
-W kolejnym terminalu:
-
-```powershell
-cd frontend
-npm run dev
-```
-
-Można też uruchomić frontend z katalogu głównego:
+Otwórz **drugi terminal**, przejdź do głównego folderu projektu i wpisz:
 
 ```powershell
 npm run dev:frontend
 ```
 
-Vite wyświetli adres lokalny, zazwyczaj:
+Otwórz adres wyświetlony przez Vite, zwykle http://localhost:5173. Powinna pojawić się lista sprzętu.
 
-```text
-http://localhost:5173
+Jeśli Vite poda inny port niż `5173` (bo ten jest zajęty), logowanie i pobieranie danych nie zadziałają. Zatrzymaj program zajmujący port `5173` i uruchom frontend ponownie. Możesz też wpisać nowy adres w `FRONTEND_ORIGIN` i zrestartować backend.
+
+### 7. Zaloguj się
+
+Lista sprzętu jest widoczna bez logowania. Do wprowadzania zmian kliknij **Panel logowania**. Plik `backend/example_data.sql` tworzy konta testowe:
+
+| Email | Rola |
+| --- | --- |
+| `admin@example.com` | `admin` |
+| `manager@example.com` | `manager` |
+| `user@example.com` | `user` (nie może się logować) |
+
+Hasło do kont testowych jest podane w komentarzu na początku pliku [`backend/example_data.sql`](./backend/example_data.sql). Te konta służą **tylko do pracy lokalnej**. Na serwerze dostępnym z internetu nie importuj tego pliku i załóż własne konto admina z nowym hasłem. Jeśli konta testowe już tam są, po założeniu własnego konta usuń je.
+
+### Kolejne uruchomienia
+
+1. Uruchom bazę. **A:** w XAMPP Control Panel kliknij **Start** przy MySQL. **B:** uruchom Docker Desktop i wpisz `npm run db:up`.
+2. W pierwszym terminalu: `npm run dev:backend`.
+3. W drugim terminalu: `npm run dev:frontend`.
+
+Po pobraniu nowych zmian (`git pull`) wykonaj ponownie krok 2, jeśli zmieniły się zależności.
+
+Backend zatrzymasz skrótem `Ctrl+C`, tak samo frontend. Bazę z Dockera zatrzymuje `npm run db:down` (dane zostają).
+
+### Przywracanie bazy z Dockera
+
+Poniższa komenda **usuwa wszystkie dane** z bazy w Dockerze i tworzy ją od nowa:
+
+```powershell
+npm run db:reset
 ```
 
-Adres API frontend bierze ze zmiennej `VITE_API_URL` (domyślnie `http://localhost:4000`).
+Ta komenda nie czeka na gotowość bazy. Przed uruchomieniem backendu wykonaj jeszcze `npm run db:up`.
+
+### Najczęstsze problemy
+
+| Komunikat lub objaw | Co zrobić |
+| --- | --- |
+| `running scripts is disabled on this system` | PowerShell blokuje `npm`. Wpisuj `npm.cmd` zamiast `npm` albo użyj Wiersza polecenia (cmd). W cmd zamiast `Copy-Item` użyj `copy backend\server\.env.example backend\server\.env` |
+| `docker` nie jest rozpoznawany jako polecenie | Zainstaluj Docker Desktop i otwórz nowy terminal albo użyj wariantu A |
+| MySQL w XAMPP nie startuje lub Docker zgłasza zajęty port `3306` | Port zajmuje inny serwer MySQL. Zatrzymaj go |
+| `Access denied for user` | Popraw `DB_USER` i `DB_PASSWORD` w `backend/server/.env` |
+| `ECONNREFUSED` | Baza nie działa albo `DB_HOST` lub `DB_PORT` są błędne |
+| `Unknown database` | **A:** zaimportuj bazę (krok 4) |
+| `EADDRINUSE` | Port jest zajęty, zwykle przez wcześniej uruchomiony backend. Zamknij jego terminal |
+| Lista sprzętu jest pusta i nie ma kont testowych | Brakuje przykładowych danych. **A:** zaimportuj `backend/example_data.sql`. **B:** użyj `npm run db:reset` (usuwa dane) |
+| Nie działa logowanie, w bazie brakuje tabeli lub kolumny | Masz starą wersję bazy. **A:** zaimportuj od nowa oba pliki z kroku 4. **B:** użyj `npm run db:reset`. Obie metody usuwają dane |
+
+### Zmiana adresów i portów
+
+Backend domyślnie działa na porcie `4000`. Możesz to zmienić zmienną `PORT` w `backend/server/.env`. Wtedy trzeba też podać frontendowi nowy adres: utwórz plik `frontend/.env.local` z wpisem `VITE_API_URL=http://localhost:NOWY_PORT`. Po zmianie zrestartuj backend i frontend.
 
 ## Struktura backendu
 
@@ -149,7 +246,7 @@ Odczyt listy sprzętu jest publiczny i nie wymaga logowania. Logowanie (po adres
 
 W aplikacji moderator przenosi sprzęt listą w kolumnie „Przenieś do”, a admin zmienia lokalizację w formularzu edycji. Admin dodaje sprzęt przyciskiem „Dodaj sprzęt”, edytuje go przyciskiem „Edytuj” i usuwa przyciskiem „Usuń” w tabeli (po potwierdzeniu), a konta użytkowników zakłada w zakładce „Zarządzanie Dostępem”. Tabelę można przeszukiwać, filtrować po statusie oraz roli przypisanego użytkownika i sortować (rosnąco) po numerze inwentarzowym, producencie lub modelu. Uprawnienia są sprawdzane po stronie backendu, więc osoba bez odpowiedniej roli dostaje błąd `403`, nawet gdy wywoła API bezpośrednio.
 
-Rola użytkownika jest zapisana w tabeli `user` (`role_id`). Plik `backend/example_data.sql` dodaje 3 konta testowe: `admin@example.com`, `manager@example.com` i `user@example.com`, wszystkie z hasłem `haslo123`. Służą tylko do lokalnego rozwoju – na produkcji tego pliku nie importuj i załóż własne konto admina.
+Rola użytkownika jest zapisana w tabeli `user` (`role_id`). Plik `backend/example_data.sql` dodaje 3 konta testowe: `admin@example.com`, `manager@example.com` i `user@example.com`, wszystkie z hasłem `haslo123`. Służą tylko do lokalnego rozwoju – na produkcji tego pliku nie importuj i załóż własne konto admina. Zobacz też [krok 7](#7-zaloguj-się).
 
 ## Import i eksport CSV
 

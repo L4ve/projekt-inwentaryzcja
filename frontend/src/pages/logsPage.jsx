@@ -5,6 +5,9 @@ const actionNames = {
   update: "Edycja",
   delete: "Usunięcie",
   status_change: "Zmiana statusu",
+  assign: "Przypisanie",
+  return: "Zwrot",
+  login: "Logowanie",
 };
 
 function LogsPage({ apiUrl }) {
