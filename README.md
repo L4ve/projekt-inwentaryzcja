@@ -22,7 +22,7 @@ https://inwentaryzacja-frontend.up.railway.app
 Wymagany jest Node.js 20 lub nowszy, npm oraz Docker Desktop. Poniższa procedura działa na świeżo sklonowanym repozytorium:
 
 ```powershell
-git clone https://github.com/L4ve/projekt-inwentaryzcja.git
+git clone -b 'nazwa branch' https://github.com/L4ve/projekt-inwentaryzcja.git
 cd projekt-inwentaryzcja
 
 npm install --prefix backend/server
