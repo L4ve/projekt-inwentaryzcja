@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getItemsWithDetails, getLocations } from "../api/items";
-import { ScannerView } from "../components/Scanner";
+import { ScannerView, beep, unlockSound } from "../components/Scanner";
+import { printLabelSheet } from "../components/Label";
 
 function ResultList({ title, color, rows }) {
   return (
@@ -53,6 +54,18 @@ function InventoryPage() {
     });
   }
 
+    useEffect(() => {
+    const lastCode = scannedCodes[scannedCodes.length - 1];
+    if (lastCode) {
+      beep(items.some((item) => item.inventory_number === lastCode));
+    }
+  }, [scannedCodes]);
+
+  function toggleScanning() {
+    unlockSound();
+    setIsScanning(!isScanning);
+  }
+
   function changeLocation(event) {
     setLocationId(event.target.value);
     setScannedCodes([]);
@@ -100,11 +113,15 @@ function InventoryPage() {
             <option value="">Wybierz salę</option>
             {locations.map((location) => <option key={location.id} value={location.id}>{locationName(location)}</option>)}
           </select>
-          <button className="btn btn-primary d-flex align-items-center gap-2" type="button" disabled={!locationId} onClick={() => setIsScanning(!isScanning)}>
+          <button className="btn btn-primary d-flex align-items-center gap-2" type="button" disabled={!locationId} onClick={toggleScanning}>
             <i className={isScanning ? "bi bi-stop-circle" : "bi bi-upc-scan"} />
             {isScanning ? "Zakończ skanowanie" : "Rozpocznij skanowanie"}
           </button>
           <button className="btn btn-outline-secondary" type="button" disabled={scannedCodes.length === 0} onClick={() => setScannedCodes([])}>Wyczyść</button>
+           <button className="btn btn-outline-secondary d-flex align-items-center gap-2" type="button" disabled={expectedItems.length === 0} onClick={() => printLabelSheet(expectedItems)}>
+            <i className="bi bi-printer" />
+            Drukuj naklejki sali
+          </button>
         </div>
         {isScanning && locationId && (
           <div className="card-body border-top">

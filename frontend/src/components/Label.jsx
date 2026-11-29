@@ -1,5 +1,51 @@
 import { useEffect, useRef } from 'react'
 
+const sheetStyle = `
+  @page { size: A4; margin: 10mm; }
+  body { margin: 0; font-family: Arial, sans-serif; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 4mm; }
+  .label { border: 1px solid #999; border-radius: 2mm; padding: 3mm; text-align: center; break-inside: avoid; }
+  .name { font-size: 10pt; font-weight: bold; margin-bottom: 2mm; }
+`
+
+export function printLabelSheet(items) {
+  const printWindow = window.open('', '_blank')
+  if (!printWindow) {
+    alert('Przeglądarka zablokowała nowe okno. Zezwól na wyskakujące okna i spróbuj ponownie.')
+    return
+  }
+  const page = printWindow.document
+  page.title = 'Naklejki'
+
+  const style = page.createElement('style')
+  style.textContent = sheetStyle
+  page.head.append(style)
+
+  for (const item of items) {
+    const label = page.createElement('div')
+    label.className = 'label'
+
+    const name = page.createElement('div')
+    name.className = 'name'
+    name.textContent = [item.manufacturer, item.model].filter(Boolean).join(' ')
+
+    const barcode = page.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    window.JsBarcode(barcode, item.inventory_number, {
+      format: 'CODE128',
+      width: 2,
+      height: 70,
+      fontSize: 16,
+      font: 'monospace',
+      margin: 0,
+      xmlDocument: page,
+    })
+
+    label.append(name, barcode)
+    page.body.append(label)
+  }
+
+  printWindow.focus()
+  printWindow.print()
+}
 function Label({ item, onClose }) {
   const barcodeRef = useRef(null)
 

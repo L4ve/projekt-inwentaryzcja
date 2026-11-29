@@ -1,5 +1,26 @@
 import { useEffect, useState } from 'react'
+let audioContext = null
 
+export function unlockSound() {
+  if (!audioContext) {
+    audioContext = new AudioContext()
+  }
+  audioContext.resume()
+}
+
+export function beep(isKnownCode) {
+  if (!audioContext) {
+    return
+  }
+  const sound = audioContext.createOscillator()
+  const volume = audioContext.createGain()
+  sound.frequency.value = isKnownCode ? 880 : 220
+  volume.gain.value = 0.2
+  sound.connect(volume)
+  volume.connect(audioContext.destination)
+  sound.start()
+  sound.stop(audioContext.currentTime + (isKnownCode ? 0.15 : 0.4))
+}
 export function ScannerView({ onScan }) {
   const [error, setError] = useState('')
 
