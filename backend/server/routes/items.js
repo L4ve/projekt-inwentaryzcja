@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { Item, ItemStatus, Location, User, UserRole } from '../models/index.js'
 import { adminOrManager, onlyAdmin, requireAuth } from '../middleware/auth.js'
 import { validateItem } from '../utils/validation.js'
+import { actions, saveLog } from '../utils/auditLog.js'
 
 const router = Router()
 
@@ -81,6 +82,13 @@ router.post('/', requireAuth, onlyAdmin, async (req, res) => {
       assigned_to,
     })
 
+    await saveLog(
+      req.user.id,
+      item.id,
+      actions.create,
+      `Dodano ${item.inventory_number}`,
+    )
+
     res.status(201).json(item)
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') {
@@ -98,6 +106,8 @@ router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
     if (!item) {
       return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
     }
+
+    const oldStatusId = item.status_id
 
     const inventory_number = typeof req.body.inventory_number === 'string'
       ? req.body.inventory_number.trim()
@@ -120,11 +130,13 @@ router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
     if (validationError || !Number.isInteger(status_id) || status_id <= 0) {
       return res.status(400).json({ error: validationError || 'Nieprawidłowe dane sprzętu.' })
     }
+
     const [status, location, assignedUser] = await Promise.all([
       ItemStatus.findByPk(status_id),
       location_id === null ? null : Location.findByPk(location_id),
       assigned_to === null ? null : User.findByPk(assigned_to),
     ])
+
     if (!status || (location_id !== null && !location) || (assigned_to !== null && !assignedUser)) {
       return res.status(400).json({ error: 'Wybrany status, lokalizacja lub użytkownik nie istnieje.' })
     }
@@ -139,6 +151,24 @@ router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
       status_id,
       assigned_to,
     })
+
+    if (oldStatusId !== status_id) {
+      const oldStatus = await ItemStatus.findByPk(oldStatusId)
+
+      await saveLog(
+        req.user.id,
+        item.id,
+        actions.statusChange,
+        `Zmiana statusu ${inventory_number}: ${oldStatus?.name} -> ${status.name}`,
+      )
+    } else {
+      await saveLog(
+        req.user.id,
+        item.id,
+        actions.update,
+        `Edytowano ${inventory_number}`,
+      )
+    }
 
     res.status(200).json({ message: 'Przedmiot zaktualizowany.', item })
   } catch (err) {
@@ -157,7 +187,16 @@ router.delete('/:id', requireAuth, onlyAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
     }
 
+    const inventoryNumber = item.inventory_number
+
     await item.destroy()
+    await saveLog(
+      req.user.id,
+      null,
+      actions.delete,
+      `Usunięto ${inventoryNumber}`,
+    )
+
     res.status(200).json({ message: 'Przedmiot usunięty.' })
   } catch (err) {
     console.error(err)
@@ -167,7 +206,24 @@ router.delete('/:id', requireAuth, onlyAdmin, async (req, res) => {
 
 router.patch('/:id/location', requireAuth, adminOrManager, async (req, res) => {
   try {
-    await Item.update({ location_id: req.body.location_id }, { where: { id: req.params.id } })
+    const item = await Item.findByPk(req.params.id)
+    if (!item) {
+      return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
+    }
+
+    const location = await Location.findByPk(req.body.location_id)
+    if (!location) {
+      return res.status(400).json({ error: 'Wybrana lokalizacja nie istnieje.' })
+    }
+
+    await item.update({ location_id: location.id })
+    await saveLog(
+      req.user.id,
+      item.id,
+      actions.update,
+      `Przeniesiono ${item.inventory_number} do ${location.building}, ${location.room}`,
+    )
+
     res.json({ message: 'Przedmiot przeniesiony.' })
   } catch (err) {
     console.error(err)

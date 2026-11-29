@@ -8,6 +8,7 @@ import authRoutes from './routes/auth.js'
 import usersRoutes from './routes/users.js'
 import itemsRoutes from './routes/items.js'
 import locationsRoutes from './routes/locations.js'
+import logsRoutes from './routes/logs.js'
 
 const app = express()
 const PORT = process.env.PORT || 4000
@@ -37,6 +38,7 @@ app.use('/api/auth', authRoutes)
 app.use('/api/admin', usersRoutes)
 app.use('/api/items', itemsRoutes)
 app.use('/api/locations', locationsRoutes)
+app.use('/api/logs', logsRoutes)
 
 startServer()
 
