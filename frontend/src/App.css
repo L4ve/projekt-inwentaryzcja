@@ -34,6 +34,14 @@
   --bs-btn-font-weight: 500;
 }
 
+.link-secondary {
+  color: #5b6270 !important;
+}
+
+.link-secondary:hover {
+  color: #1a1d23 !important;
+}
+
 .form-control,
 .form-select {
   border-color: #d9dce1;

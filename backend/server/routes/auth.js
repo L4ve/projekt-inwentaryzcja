@@ -36,7 +36,7 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Nieprawidłowy identyfikator lub hasło.' })
     }
 
-    const role = user.UserRole?.role || 'user'
+    const role = user.UserRole?.role
     if (!canLogIn(role)) {
       return res.status(403).json({ error: 'To konto nie ma uprawnień do logowania.' })
     }

@@ -110,7 +110,7 @@ function formatUser(user) {
     id: user.id,
     email: user.email,
     roleId: user.role_id,
-    role: user.UserRole?.role || 'user',
+    role: user.UserRole?.role || null,
   }
 }
 

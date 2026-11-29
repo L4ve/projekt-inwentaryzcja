@@ -1,10 +1,22 @@
 import { Router } from 'express'
 import { Item, ItemStatus, Location, User, UserRole } from '../models/index.js'
 import { adminOrManager, onlyAdmin, requireAuth } from '../middleware/auth.js'
-import { validateItem } from '../utils/validation.js'
+import { parsePositiveInteger, validateItem } from '../utils/validation.js'
 import { actions, saveLog } from '../utils/auditLog.js'
 
 const router = Router()
+
+router.param('id', (req, res, next, id) => {
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
+  }
+  next()
+})
+
+async function exists(Model, id) {
+  const validId = parsePositiveInteger(id)
+  return validId !== null && Boolean(await Model.findByPk(validId))
+}
 
 // UWAGA: '/details' musi być przed '/:id', inaczej "details" zostanie potraktowane jako id
 router.get('/details', async (req, res) => {
@@ -71,6 +83,16 @@ router.post('/', requireAuth, onlyAdmin, async (req, res) => {
       return res.status(400).json({ error: validationError })
     }
 
+    const references = await Promise.all([
+      exists(ItemStatus, status_id),
+      location_id === null || exists(Location, location_id),
+      assigned_to === null || exists(User, assigned_to),
+    ])
+
+    if (!references.every(Boolean)) {
+      return res.status(400).json({ error: 'Wybrany status, lokalizacja lub użytkownik nie istnieje.' })
+    }
+
     const item = await Item.create({
       inventory_number,
       manufacturer,
@@ -133,8 +155,8 @@ router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
 
     const [status, location, assignedUser] = await Promise.all([
       ItemStatus.findByPk(status_id),
-      location_id === null ? null : Location.findByPk(location_id),
-      assigned_to === null ? null : User.findByPk(assigned_to),
+      location_id === null ? null : Location.findByPk(parsePositiveInteger(location_id)),
+      assigned_to === null ? null : User.findByPk(parsePositiveInteger(assigned_to)),
     ])
 
     if (!status || (location_id !== null && !location) || (assigned_to !== null && !assignedUser)) {
@@ -211,7 +233,8 @@ router.patch('/:id/location', requireAuth, adminOrManager, async (req, res) => {
       return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
     }
 
-    const location = await Location.findByPk(req.body.location_id)
+    const locationId = parsePositiveInteger(req.body.location_id)
+    const location = locationId ? await Location.findByPk(locationId) : null
     if (!location) {
       return res.status(400).json({ error: 'Wybrana lokalizacja nie istnieje.' })
     }

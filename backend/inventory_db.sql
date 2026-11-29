@@ -145,8 +145,7 @@ INSERT INTO `item_status` (`id`, `name`) VALUES
 
 INSERT INTO `user_role` (`id`, `role`) VALUES
     (1, 'admin'),
-    (2, 'manager'),
-    (3, 'user');
+    (2, 'manager');
 
 INSERT INTO `location` (`id`, `building`, `room`) VALUES
     (1, 'Budynek A', '101'),

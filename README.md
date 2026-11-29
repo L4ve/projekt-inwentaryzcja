@@ -165,7 +165,6 @@ Lista sprzętu jest widoczna bez logowania. Do wprowadzania zmian kliknij **Pane
 | --- | --- |
 | `admin@example.com` | `admin` |
 | `manager@example.com` | `manager` |
-| `user@example.com` | `user` (nie może się logować) |
 
 Hasło do kont testowych jest podane w komentarzu na początku pliku [`backend/example_data.sql`](./backend/example_data.sql). Te konta służą **tylko do pracy lokalnej**. Na serwerze dostępnym z internetu nie importuj tego pliku i załóż własne konto admina z nowym hasłem. Jeśli konta testowe już tam są, po założeniu własnego konta usuń je.
 
@@ -242,11 +241,10 @@ Odczyt listy sprzętu jest publiczny i nie wymaga logowania. Logowanie (po adres
 | --- | --- | --- |
 | `manager` (moderator) | `2` | Podgląd listy sprzętu oraz przenoszenie sprzętu (zmiana lokalizacji) |
 | `admin` | `1` | Wszystko: przenoszenie, dodawanie, edycja i usuwanie sprzętu oraz zarządzanie kontami i rolami |
-| `user` | `3` | Rola nieużywana: odczyt jest publiczny, więc nie ma jej w wyborze w panelu. Konto z tą rolą nie może się zalogować (`403`) |
 
 W aplikacji moderator przenosi sprzęt listą w kolumnie „Przenieś do”, a admin zmienia lokalizację w formularzu edycji. Admin dodaje sprzęt przyciskiem „Dodaj sprzęt”, edytuje go przyciskiem „Edytuj” i usuwa przyciskiem „Usuń” w tabeli (po potwierdzeniu), a konta użytkowników zakłada w zakładce „Zarządzanie Dostępem”. Tabelę można przeszukiwać, filtrować po statusie oraz roli przypisanego użytkownika i sortować (rosnąco) po numerze inwentarzowym, producencie lub modelu. Uprawnienia są sprawdzane po stronie backendu, więc osoba bez odpowiedniej roli dostaje błąd `403`, nawet gdy wywoła API bezpośrednio.
 
-Rola użytkownika jest zapisana w tabeli `user` (`role_id`). Plik `backend/example_data.sql` dodaje 3 konta testowe: `admin@example.com`, `manager@example.com` i `user@example.com`, wszystkie z hasłem `haslo123`. Służą tylko do lokalnego rozwoju – na produkcji tego pliku nie importuj i załóż własne konto admina. Zobacz też [krok 7](#7-zaloguj-się).
+Rola użytkownika jest zapisana w tabeli `user` (`role_id`). Plik `backend/example_data.sql` dodaje 2 konta testowe: `admin@example.com` i `manager@example.com`, oba z hasłem `haslo123`. Służą tylko do lokalnego rozwoju – na produkcji tego pliku nie importuj i załóż własne konto admina. Zobacz też [krok 7](#7-zaloguj-się).
 
 ## Import i eksport CSV
 
@@ -329,7 +327,7 @@ Poprawne logowanie ustawia ciasteczko sesji i zwraca użytkownika wraz z rolą:
 Możliwe błędy:
 
 - `401 Unauthorized` — nieprawidłowy email lub hasło,
-- `403 Forbidden` — konto ma rolę `user` i nie może się logować,
+- `403 Forbidden` — konto nie ma roli `admin` ani `manager`,
 - `429 Too Many Requests` — zbyt wiele nieudanych prób logowania.
 
 ### Sprawdzenie sesji
@@ -375,10 +373,10 @@ Dostęp: bez logowania. Oprócz pól sprzętu (łącznie z `location_id`, `statu
     "purchase_price": "4899.00",
     "location_id": 1,
     "status_id": 1,
-    "assigned_to": 3,
+    "assigned_to": 2,
     "status": { "id": 1, "name": "active" },
     "location": { "id": 1, "building": "Budynek A", "room": "101" },
-    "assignedUser": { "id": 3, "email": "<adres-email>", "role_id": 3, "UserRole": { "role": "user" } }
+    "assignedUser": { "id": 2, "email": "<adres-email>", "role_id": 2, "UserRole": { "role": "manager" } }
   }
 ]
 ```
@@ -433,7 +431,7 @@ Przykładowe żądanie:
   "purchase_price": 4899.00,
   "location_id": 1,
   "status_id": 1,
-  "assigned_to": 3
+  "assigned_to": 2
 }
 ```
 
@@ -451,7 +449,7 @@ Poprawne utworzenie elementu zwraca `201 Created` oraz zapisany rekord:
   "purchase_price": 4899,
   "location_id": 1,
   "status_id": 1,
-  "assigned_to": 3
+  "assigned_to": 2
 }
 ```
 
@@ -483,7 +481,7 @@ Przykład:
   "purchase_price": 4500.00,
   "location_id": 2,
   "status_id": 1,
-  "assigned_to": 3
+  "assigned_to": 2
 }
 ```
 
@@ -514,7 +512,7 @@ Odpowiedź zawiera komunikat i zaktualizowany rekord:
     "purchase_price": 4500,
     "location_id": 2,
     "status_id": 1,
-    "assigned_to": 3
+    "assigned_to": 2
   }
 }
 ```
@@ -588,7 +586,7 @@ Dostęp: tylko `admin`. Odpowiedź:
 GET /api/admin/roles
 ```
 
-Dostęp: tylko `admin`. Zwraca role, które można przypisać użytkownikom (bez roli `user`):
+Dostęp: tylko `admin`. Zwraca role, które można przypisać użytkownikom:
 
 ```json
 [
@@ -661,7 +659,7 @@ Przykład:
 
 ```json
 {
-  "roleId": 3
+  "roleId": 2
 }
 ```
 
@@ -673,7 +671,7 @@ Odpowiedź:
 }
 ```
 
-Admin nie może odebrać sobie roli `admin`, a system musi mieć co najmniej jednego admina (w obu przypadkach `400 Bad Request`). Użytkownik, któremu zmieniono rolę na `user`, traci aktywną sesję.
+Admin nie może odebrać sobie roli `admin`, a system musi mieć co najmniej jednego admina (w obu przypadkach `400 Bad Request`).
 
 ### Usunięcie użytkownika
 

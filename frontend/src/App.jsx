@@ -54,7 +54,7 @@ function App() {
     return <div className="min-vh-100 d-flex align-items-center justify-content-center text-secondary">Sprawdzanie sesji...</div>;
   }
 
-  const role = user?.role || "user";
+  const role = user?.role;
   const canSeeLogs = role === "admin" || role === "manager";
 
   function handleLogin(loggedUser) {
