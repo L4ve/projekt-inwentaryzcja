@@ -10,7 +10,7 @@ const actionNames = {
   login: "Logowanie",
 };
 
-function LogsPage({ apiUrl }) {
+function LogsPage({ apiUrl, onSessionExpired }) {
   const [logs, setLogs] = useState([]);
   const [action, setAction] = useState("");
   const [search, setSearch] = useState("");
@@ -19,6 +19,7 @@ function LogsPage({ apiUrl }) {
   useEffect(() => {
     fetch(`${apiUrl}/api/logs`, { credentials: "include" })
       .then((response) => {
+        if (response.status === 401) onSessionExpired();
         if (!response.ok) {
           throw new Error("Nie udało się pobrać logów.");
         }
@@ -26,7 +27,7 @@ function LogsPage({ apiUrl }) {
       })
       .then(setLogs)
       .catch((loadError) => setError(loadError.message));
-  }, [apiUrl]);
+  }, [apiUrl, onSessionExpired]);
 
   const searchText = search.trim().toLowerCase();
 

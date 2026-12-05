@@ -3,7 +3,7 @@ import { useState } from "react";
 // Okienko zmiany hasła.
 // isOwnAccount = true  -> admin zmienia swoje hasło (trzeba podać obecne)
 // isOwnAccount = false -> admin ustawia nowe hasło innej osobie
-function ChangePassword({ apiUrl, user, isOwnAccount, onClose }) {
+function ChangePassword({ apiUrl, user, isOwnAccount, onClose, onSessionExpired }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
@@ -42,6 +42,10 @@ function ChangePassword({ apiUrl, user, isOwnAccount, onClose }) {
         credentials: "include",
         body: JSON.stringify(body),
       });
+      if (response.status === 401) {
+        onSessionExpired();
+        return;
+      }
       const data = await response.json();
 
       if (!response.ok) {

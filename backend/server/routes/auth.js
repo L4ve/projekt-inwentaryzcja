@@ -69,6 +69,7 @@ async function logout(req, res) {
     }
   } catch (err) {
     console.error('LOGOUT ERROR:', err)
+    return res.status(500).json({ error: 'Nie udało się wylogować.' })
   }
 
   clearSessionCookie(res)
@@ -121,6 +122,7 @@ logout.apiDoc = {
   description: 'Dostęp: każdy. Usuwa sesję i ciasteczko.',
   responses: {
     204: { description: 'Wylogowano' },
+    ...errors(500),
   },
 }
 

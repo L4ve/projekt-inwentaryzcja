@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ChangePassword from "../components/ChangePassword";
 
-function AccessPage({ apiUrl, currentUserId }) {
+function AccessPage({ apiUrl, currentUserId, onSessionExpired }) {
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [form, setForm] = useState({ email: "", password: "", roleId: "2" });
@@ -15,12 +15,15 @@ function AccessPage({ apiUrl, currentUserId }) {
       fetch(`${apiUrl}/api/admin/users`, { credentials: "include" }),
       fetch(`${apiUrl}/api/admin/roles`, { credentials: "include" }),
     ]);
+    if (usersResponse.status === 401 || rolesResponse.status === 401) {
+      onSessionExpired();
+    }
     if (!usersResponse.ok || !rolesResponse.ok) {
       throw new Error("Nie udało się pobrać użytkowników.");
     }
     setUsers(await usersResponse.json());
     setRoles(await rolesResponse.json());
-  }, [apiUrl]);
+  }, [apiUrl, onSessionExpired]);
 
   useEffect(() => {
     loadUsers().catch((loadError) => setError(loadError.message));
@@ -50,6 +53,10 @@ function AccessPage({ apiUrl, currentUserId }) {
       credentials: "include",
       body: JSON.stringify({ ...form, email, roleId: Number(form.roleId) }),
     });
+    if (response.status === 401) {
+      onSessionExpired();
+      return;
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) return setError(data.error || "Nie udało się utworzyć użytkownika.");
     setForm({ email: "", password: "", roleId: "2" });
@@ -65,6 +72,10 @@ function AccessPage({ apiUrl, currentUserId }) {
       credentials: "include",
       body: JSON.stringify({ roleId: Number(roleId) }),
     });
+    if (response.status === 401) {
+      onSessionExpired();
+      return;
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) return setError(data.error || "Nie udało się zmienić roli.");
     setPendingRoles((current) => {
@@ -82,6 +93,10 @@ function AccessPage({ apiUrl, currentUserId }) {
       method: "DELETE",
       credentials: "include",
     });
+    if (response.status === 401) {
+      onSessionExpired();
+      return;
+    }
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       return setError(data.error || "Nie udało się usunąć użytkownika.");
@@ -159,6 +174,7 @@ function AccessPage({ apiUrl, currentUserId }) {
           user={passwordUser}
           isOwnAccount={passwordUser.id === currentUserId}
           onClose={() => setPasswordUser(null)}
+          onSessionExpired={onSessionExpired}
         />
       )}
     </div>
