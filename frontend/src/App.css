@@ -185,6 +185,19 @@
   height: 52px;
 }
 
+/* wybór sali nie może być tak wąski, żeby ucinał nazwę budynku */
+.items-table td[data-label="Przenieś do"] .form-select {
+  min-width: 150px;
+}
+
+/* długi producent, model lub lokalizacja zawija się, zamiast rozpychać tabelę */
+.items-table td.product,
+.items-table td[data-label="Lokalizacja"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 140px;
+}
+
 .inventory-tag {
   font-size: 12.5px;
 }
@@ -302,6 +315,23 @@
   }
 }
 
+/* menu w poziomie (tablet i mały laptop): zakładki mają równą szerokość, tekst na środku.
+   Na telefonie menu jest pionową listą, więc tam zostaje wyrównanie do lewej. */
+@media (min-width: 576px) and (max-width: 1199.98px) {
+  .sidebar .nav-link {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
+
+/* wąski ekran: mniejszy odstęp w zakładkach, żeby wszystkie się zmieściły */
+@media (min-width: 576px) and (max-width: 767.98px) {
+  .sidebar .nav-link {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+}
+
 @media (max-width: 575.98px) {
   .sidebar:not(.open) {
     display: none !important;
@@ -326,7 +356,7 @@
 
   .access-table td:first-child {
     white-space: normal;
-    word-break: break-all;
+    overflow-wrap: anywhere;
   }
 }
 

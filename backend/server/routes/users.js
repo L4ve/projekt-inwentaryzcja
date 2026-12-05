@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs'
-import { User, UserRole } from '../models/index.js'
+import { Session, User, UserRole } from '../models/index.js'
 import { onlyAdmin, requireAuth } from '../middleware/auth.js'
 import { isValidEmail, normalizeEmail, parsePositiveInteger } from '../utils/validation.js'
 import { body, errors, idParameter, json, loggedIn, schema } from '../utils/docs.js'
@@ -38,7 +38,8 @@ async function createUser(req, res) {
   const roleId = Number(req.body?.roleId)
 
   if (!isValidEmail(email)) return res.status(400).json({ error: 'Podaj prawidłowy adres email.' })
-  if (password.length < 12 || password.length > 128) return res.status(400).json({ error: 'Hasło musi mieć od 12 do 128 znaków.' })
+  const passwordError = checkPassword(password)
+  if (passwordError) return res.status(400).json({ error: passwordError })
   if (!Number.isInteger(roleId) || roleId <= 0) return res.status(400).json({ error: 'Wybierz prawidłową rolę.' })
 
   try {
@@ -101,6 +102,58 @@ async function deleteUser(req, res) {
   }
 }
 
+// Admin zmienia swoje hasło (manager nie może zmieniać hasła – ustawia mu je admin)
+async function changeOwnPassword(req, res) {
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : ''
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : ''
+
+  const passwordError = checkPassword(newPassword)
+  if (passwordError) return res.status(400).json({ error: passwordError })
+
+  try {
+    const user = await User.findByPk(req.user.id)
+    const isCorrect = await bcrypt.compare(currentPassword, user.password_hash)
+    if (!isCorrect) return res.status(400).json({ error: 'Obecne hasło jest nieprawidłowe.' })
+
+    await user.update({ password_hash: await bcrypt.hash(newPassword, 12) })
+    res.json({ message: 'Hasło zostało zmienione.' })
+  } catch (err) {
+    console.error('CHANGE OWN PASSWORD ERROR:', err)
+    res.status(500).json({ error: 'Nie udało się zmienić hasła.' })
+  }
+}
+
+// Admin ustawia nowe hasło innemu użytkownikowi (np. gdy ktoś zapomniał hasła)
+async function setUserPassword(req, res) {
+  const userId = parsePositiveInteger(req.params.id)
+  const password = typeof req.body?.password === 'string' ? req.body.password : ''
+  if (!userId) return res.status(400).json({ error: 'Nieprawidłowe dane użytkownika.' })
+  if (userId === req.user.id) return res.status(400).json({ error: 'Swoje hasło zmień przyciskiem „Zmień hasło” przy swoim koncie.' })
+
+  const passwordError = checkPassword(password)
+  if (passwordError) return res.status(400).json({ error: passwordError })
+
+  try {
+    const user = await User.findByPk(userId)
+    if (!user) return res.status(404).json({ error: 'Użytkownik nie istnieje.' })
+
+    await user.update({ password_hash: await bcrypt.hash(password, 12) })
+    // wylogowanie tej osoby ze wszystkich urządzeń
+    await Session.destroy({ where: { user_id: user.id } })
+    res.json({ message: 'Hasło zostało ustawione.' })
+  } catch (err) {
+    console.error('ADMIN SET PASSWORD ERROR:', err)
+    res.status(500).json({ error: 'Nie udało się ustawić hasła.' })
+  }
+}
+
+// Zwraca komunikat błędu albo null, gdy hasło jest w porządku
+function checkPassword(password) {
+  if (password.length < 12 || password.length > 128) return 'Hasło musi mieć od 12 do 128 znaków.'
+  if (password.trim() === '') return 'Hasło nie może składać się z samych spacji.'
+  return null
+}
+
 function formatUser(user) {
   return {
     id: user.id,
@@ -144,7 +197,7 @@ getRoles.apiDoc = {
 createUser.apiDoc = {
   tags: ['Użytkownicy'],
   summary: 'Dodanie użytkownika',
-  description: `${adminOnly} Hasło musi mieć od 12 do 128 znaków.`,
+  description: `${adminOnly} Hasło musi mieć od 12 do 128 znaków i nie może składać się z samych spacji.`,
   security: loggedIn,
   requestBody: body({
     type: 'object',
@@ -194,6 +247,43 @@ deleteUser.apiDoc = {
   },
 }
 
+changeOwnPassword.apiDoc = {
+  tags: ['Użytkownicy'],
+  summary: 'Zmiana własnego hasła',
+  description: `${adminOnly} Trzeba podać obecne hasło. `
+    + 'Nowe hasło musi mieć od 12 do 128 znaków i nie może składać się z samych spacji. Manager nie może zmienić hasła – ustawia mu je admin.',
+  security: loggedIn,
+  requestBody: body({
+    type: 'object',
+    required: ['currentPassword', 'newPassword'],
+    properties: {
+      currentPassword: { type: 'string' },
+      newPassword: { type: 'string', minLength: 12, maxLength: 128 },
+    },
+  }, { currentPassword: 'obecne-haslo-123', newPassword: 'nowe-bardzo-dlugie-haslo' }),
+  responses: {
+    200: json('Hasło zmienione', schema('Message'), { message: 'Hasło zostało zmienione.' }),
+    ...errors(400, 401, 403, 500),
+  },
+}
+
+setUserPassword.apiDoc = {
+  tags: ['Użytkownicy'],
+  summary: 'Ustawienie hasła innemu użytkownikowi',
+  description: `${adminOnly} Nie działa dla własnego konta. Użytkownik zostaje wylogowany ze wszystkich urządzeń.`,
+  security: loggedIn,
+  requestBody: body({
+    type: 'object',
+    required: ['password'],
+    properties: { password: { type: 'string', minLength: 12, maxLength: 128 } },
+  }, { password: 'nowe-bardzo-dlugie-haslo' }),
+  responses: {
+    200: json('Hasło ustawione', schema('Message'), { message: 'Hasło zostało ustawione.' }),
+    404: json('Brak użytkownika', schema('Error'), { error: 'Użytkownik nie istnieje.' }),
+    ...errors(400, 401, 403, 500),
+  },
+}
+
 export default [
   { path: '/admin/users', module: { get: [requireAuth, onlyAdmin, getUsers], post: [requireAuth, onlyAdmin, createUser] } },
   { path: '/admin/roles', module: { get: [requireAuth, onlyAdmin, getRoles] } },
@@ -205,4 +295,9 @@ export default [
       delete: [requireAuth, onlyAdmin, deleteUser],
     },
   },
+  {
+    path: '/admin/users/{id}/password',
+    module: { parameters: [idParameter], patch: [requireAuth, onlyAdmin, setUserPassword] },
+  },
+  { path: '/admin/password', module: { patch: [requireAuth, onlyAdmin, changeOwnPassword] } },
 ]

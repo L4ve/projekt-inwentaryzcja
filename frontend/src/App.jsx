@@ -109,7 +109,7 @@ function App() {
             </button>
           ) : (
             <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={() => goToPage("login")} aria-label="Panel logowania">
-              <i className="bi bi-box-arrow-in-right d-sm-none" />
+              <i className="bi bi-box-arrow-in-right" />
               <span className="d-none d-sm-inline">Panel logowania</span>
             </button>
           )}
@@ -151,7 +151,7 @@ function App() {
           )}
 
           {activePage === "access" && (
-            role === "admin" ? <AccessPage apiUrl={API_URL} /> : <h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
+            role === "admin" ? <AccessPage apiUrl={API_URL} currentUserId={user.id} /> : <h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
           )}
         </main>
       </div>

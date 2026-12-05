@@ -225,7 +225,7 @@ backend/server/
 │   └── auth.js           # requireAuth, onlyAdmin, adminOrManager, canLogIn
 ├── routes/               # po jednym pliku na grupę endpointów
 │   ├── auth.js           # /api/auth (login, me, logout)
-│   ├── users.js          # /api/admin (użytkownicy i role)
+│   ├── users.js          # /api/admin (użytkownicy, role i hasła)
 │   ├── items.js          # /api/items (CRUD sprzętu, szczegóły, przenoszenie)
 │   ├── locations.js      # /api/locations
 │   ├── logs.js           # /api/logs
