@@ -75,6 +75,20 @@ function App() {
         </div>
 
         <div className="topbar-actions d-flex align-items-center gap-3">
+          {user && (
+            <>
+              <div className="d-flex align-items-center gap-2" title={`Rola: ${role.toUpperCase()}`}>
+                <span className="avatar rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center">
+                  {role.charAt(0).toUpperCase()}
+                </span>
+                <div className="lh-sm d-none d-md-block">
+                  <div className="small text-secondary">Rola</div>
+                  <div className="small fw-semibold">{role.toUpperCase()}</div>
+                </div>
+              </div>
+              <div className="vr d-none d-md-block" />
+            </>
+          )}
 
           <button
             className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2"
@@ -89,22 +103,10 @@ function App() {
           </button>
 
           {user ? (
-            <>
-              <div className="d-flex align-items-center gap-2" title={`Rola: ${role.toUpperCase()}`}>
-                <span className="avatar rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center">
-                  {role.charAt(0).toUpperCase()}
-                </span>
-                <div className="lh-sm d-none d-md-block">
-                  <div className="small text-secondary">Rola</div>
-                  <div className="small fw-semibold">{role.toUpperCase()}</div>
-                </div>
-              </div>
-              <div className="vr d-none d-md-block" />
-              <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={handleLogout} aria-label="Wyloguj">
-                <i className="bi bi-box-arrow-right" />
-                <span className="d-none d-sm-inline">Wyloguj</span>
-              </button>
-            </>
+            <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={handleLogout} aria-label="Wyloguj">
+              <i className="bi bi-box-arrow-right" />
+              <span className="d-none d-sm-inline">Wyloguj</span>
+            </button>
           ) : (
             <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={() => goToPage("login")} aria-label="Panel logowania">
               <i className="bi bi-box-arrow-in-right d-sm-none" />

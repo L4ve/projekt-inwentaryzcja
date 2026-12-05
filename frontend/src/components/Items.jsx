@@ -5,6 +5,9 @@ import ItemForm from './ItemForm'
 import Scanner from './Scanner'
 import Label from './Label'
 
+const csvHelp = 'Wymagana kolumna inventory_number; opcjonalnie manufacturer, model, '
+  + 'purchase_date (RRRR-MM-DD), purchase_price, location_id, status_id (1–5), assigned_to. ID znajdziesz w eksporcie.'
+
 const statusLabels = {
   active: { label: 'Aktywny', variant: 'active' },
   in_repair: { label: 'W naprawie', variant: 'repair' },
@@ -368,6 +371,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
               type="button"
               onClick={() => importInputRef.current?.click()}
               disabled={isImporting}
+              title={csvHelp}
             >
               <i className="bi bi-upload" />
               {isImporting ? 'Importowanie...' : 'Importuj CSV'}
@@ -388,12 +392,6 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
           Eksportuj CSV
         </button>
       </Toolbar>
-      {isAdmin && (
-        <p className="items-csv-help">
-          CSV: wymagane inventory_number; opcjonalnie manufacturer, model, purchase_date (RRRR-MM-DD),
-          purchase_price, location_id, status_id (1–5), assigned_to. ID znajdziesz w eksporcie.
-        </p>
-      )}
       {importResult && (
         <div className="items-import-result" role={importResult.errors.length ? 'alert' : 'status'}>
           {importResult.fatalError ? (

@@ -121,14 +121,33 @@
   flex-basis: 225px;
 }
 
-.csv-file-input {
-  display: none;
+/* Komputer: 1. rząd wyszukiwarka i przyciski, 2. rząd trzy równe filtry */
+@media (min-width: 992px) {
+  .toolbar .search {
+    flex: 1 1 0;
+  }
+
+  /* niewidoczny element, który zawsze łamie pasek na dwa rzędy;
+     odstęp liczy się dwa razy (nad nim i pod nim), stąd połowa zwykłego */
+  .toolbar {
+    row-gap: 0.25rem !important;
+  }
+
+  .toolbar::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .toolbar .form-select,
+  .toolbar .sort-select {
+    order: 2;
+    flex: 1 1 0;
+  }
 }
 
-.items-csv-help {
-  margin: -0.5rem 0 1rem;
-  color: #6b7280;
-  font-size: 0.8rem;
+.csv-file-input {
+  display: none;
 }
 
 .items-import-result {
@@ -263,7 +282,7 @@
 
 @media (min-width: 1200px) {
   .sidebar {
-    width: 232px;
+    width: 264px;
     flex-shrink: 0;
   }
 }
@@ -433,10 +452,6 @@
 
 [data-theme="dark"] .sidebar .nav-link.active .bi {
   color: var(--accent-text);
-}
-
-[data-theme="dark"] .items-csv-help {
-  color: var(--secondary-text);
 }
 
 [data-theme="dark"] .items-import-result ul {
