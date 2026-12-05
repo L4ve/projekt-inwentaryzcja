@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
-import { deleteItem, getItemsWithDetails, getLocations, getUsers, moveItem } from '../api/items'
+import { useEffect, useRef, useState } from 'react'
+import { createItem, deleteItem, getItemsWithDetails, getLocations, getUsers, moveItem } from '../api/items'
+import { createItemsCsv, itemFromCsvRow, parseItemsCsv } from '../utils/itemsCsv'
 import ItemForm from './ItemForm'
+import Scanner from './Scanner'
+import Label from './Label'
 
 const statusLabels = {
   active: { label: 'Aktywny', variant: 'active' },
@@ -30,12 +33,17 @@ function LocationSelect({ item, locations, onMove }) {
   )
 }
 
-function Toolbar({ search, onSearchChange, statusFilter, onStatusFilterChange, assignedFilter, onAssignedFilterChange, assignedUsers, sortBy, onSortChange, children }) {
+function Toolbar({ search, onSearchChange, statusFilter, onStatusFilterChange, assignedFilter, onAssignedFilterChange, assignedUsers, sortBy, onSortChange, onScan, children }) {
   return (
     <div className="toolbar d-flex flex-wrap gap-2 mb-3">
       <div className="search position-relative">
         <i className="bi bi-search position-absolute top-50 translate-middle-y ms-3 text-secondary" />
-        <input className="form-control ps-5" type="text" aria-label="Szukaj" placeholder="Szukaj po nr inwentarzowym, marce, modelu." value={search} onChange={(e) => onSearchChange(e.target.value)}/>
+        <input className={onScan ? "form-control ps-5 pe-5" : "form-control ps-5"} type="text" aria-label="Szukaj" placeholder="Szukaj po nr inwentarzowym, marce, modelu." value={search} onChange={(e) => onSearchChange(e.target.value)}/>
+        {onScan && (
+          <button className="scan-button btn btn-link link-secondary position-absolute top-50 end-0 translate-middle-y" type="button" title="Skanuj kod kreskowy" aria-label="Skanuj kod kreskowy" onClick={onScan}>
+            <i className="bi bi-upc-scan" />
+          </button>
+        )}
       </div>
       <select className="form-select fw-medium" aria-label="Status" value={statusFilter} onChange={(e) => onStatusFilterChange(e.target.value)}>
         <option value="Wszystkie">Status: Wszystkie</option>
@@ -72,7 +80,13 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   const [deletingItemId, setDeletingItemId] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
+  const [showScanner, setShowScanner] = useState(false)
+  const [scannedNumber, setScannedNumber] = useState('')
+  const [labelItem, setLabelItem] = useState(null)
   const [sortBy, setSortBy] = useState('inventory_number')
+  const [isImporting, setIsImporting] = useState(false)
+  const [importResult, setImportResult] = useState(null)
+  const importInputRef = useRef(null)
 
   const canMove = role === 'manager'
   const isAdmin = role === 'admin'
@@ -120,15 +134,30 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   }, [items, onAssignedUsersChange])
 
   useEffect(() => {
-    document.body.style.overflow = showForm ? 'hidden' : ''
+    document.body.style.overflow = showForm || showScanner || labelItem ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
-  }, [showForm])
+  }, [showForm, showScanner, labelItem])
 
   function openForm() {
     setEditingItem(null)
+    setScannedNumber('')
     setShowForm(true)
+  }
+
+  function handleScan(code) {
+    setShowScanner(false)
+    onStatusFilterChange('Wszystkie')
+    onAssignedFilterChange('Wszyscy')
+    const found = items.some((item) => item.inventory_number === code)
+    if (!found && isAdmin) {
+      setEditingItem(null)
+      setScannedNumber(code)
+      setShowForm(true)
+    } else {
+      onSearchChange(code)
+    }
   }
 
   function closeForm() {
@@ -170,6 +199,52 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
       setActionError(deleteError.message)
     } finally {
       setDeletingItemId(null)
+    }
+  }
+
+  function handleExport() {
+    const blob = new Blob([createItemsCsv(items)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `ewidencja-sprzetu-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+
+  async function handleImport(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setIsImporting(true)
+    setImportResult(null)
+
+    try {
+      const records = parseItemsCsv(await file.text())
+      const [availableLocations, availableUsers] = await Promise.all([getLocations(), getUsers()])
+      const locationIds = new Set(availableLocations.map((location) => Number(location.id)))
+      const userIds = new Set(availableUsers.map((user) => Number(user.id)))
+      const errors = []
+      let imported = 0
+
+      for (const record of records) {
+        try {
+          await createItem(itemFromCsvRow(record.values, { locationIds, userIds }))
+          imported += 1
+        } catch (importError) {
+          errors.push(`Wiersz ${record.line}: ${importError.message}`)
+        }
+      }
+
+      if (imported > 0) {
+        await loadItems()
+      }
+      setImportResult({ imported, total: records.length, errors })
+    } catch (importError) {
+      setImportResult({ fatalError: importError.message, errors: [] })
+    } finally {
+      setIsImporting(false)
     }
   }
 
@@ -221,10 +296,17 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
           <div className="modal-content border-0 shadow-lg">
             <div className="modal-header bg-body-tertiary">
               <h2 className="modal-title fs-6 fw-semibold">{editingItem ? `Edycja: ${editingItem.manufacturer} ${editingItem.model}` : 'Dodaj nowy sprzęt'}</h2>
+              {editingItem && (
+                <button type="button" className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 ms-auto" onClick={() => setLabelItem(editingItem)}>
+                  <i className="bi bi-upc" />
+                  Naklejka
+                </button>
+              )}
             </div>
             <ItemForm
               key={editingItem?.id || 'new'}
               item={editingItem}
+              scannedNumber={scannedNumber}
               locations={locations}
               users={users}
               onSaved={handleSaved}
@@ -277,8 +359,61 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
 
   return (
     <>
-      <Toolbar {...toolbarProps}>{addButton}</Toolbar>
+      <Toolbar {...toolbarProps} onScan={isAdmin || canMove ? () => setShowScanner(true) : null}>
+        {addButton}
+        {isAdmin && (
+          <>
+            <button
+              className="btn btn-outline-secondary d-flex align-items-center gap-2"
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              disabled={isImporting}
+            >
+              <i className="bi bi-upload" />
+              {isImporting ? 'Importowanie...' : 'Importuj CSV'}
+            </button>
+            <input
+              ref={importInputRef}
+              className="csv-file-input"
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImport}
+              disabled={isImporting}
+              aria-label="Wybierz plik CSV do importu"
+            />
+          </>
+        )}
+        <button className="btn btn-outline-secondary d-flex align-items-center gap-2" type="button" onClick={handleExport} disabled={items.length === 0}>
+          <i className="bi bi-download" />
+          Eksportuj CSV
+        </button>
+      </Toolbar>
+      {isAdmin && (
+        <p className="items-csv-help">
+          CSV: wymagane inventory_number; opcjonalnie manufacturer, model, purchase_date (RRRR-MM-DD),
+          purchase_price, location_id, status_id (1–5), assigned_to. ID znajdziesz w eksporcie.
+        </p>
+      )}
+      {importResult && (
+        <div className="items-import-result" role={importResult.errors.length ? 'alert' : 'status'}>
+          {importResult.fatalError ? (
+            <p>Import przerwany: {importResult.fatalError}</p>
+          ) : (
+            <p>Import zakończony: dodano {importResult.imported} z {importResult.total} pozycji.</p>
+          )}
+          {importResult.errors.length > 0 && (
+            <ul>
+              {importResult.errors.slice(0, 10).map((message) => <li key={message}>{message}</li>)}
+            </ul>
+          )}
+          {importResult.errors.length > 10 && (
+            <p>Pozostałe błędy pominięto ({importResult.errors.length - 10}).</p>
+          )}
+        </div>
+      )}
       {form}
+      {showScanner && <Scanner onScan={handleScan} onClose={() => setShowScanner(false)} />}
+      {labelItem && <Label item={labelItem} onClose={() => setLabelItem(null)} />}
       <div className="card items-card overflow-hidden">
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0 items-table">

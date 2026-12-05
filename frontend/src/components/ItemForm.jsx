@@ -33,8 +33,8 @@ export function validateItem(data) {
   return errors;
 }
 
-function ItemForm({ item, locations, users, onSaved, onCancel }) {
-  const [inventoryNumber, setInventoryNumber] = useState(item?.inventory_number || "");
+function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) {
+  const [inventoryNumber, setInventoryNumber] = useState(item?.inventory_number || scannedNumber || "");
   const [manufacturer, setManufacturer] = useState(item?.manufacturer || "");
   const [model, setModel] = useState(item?.model || "");
   const [purchaseDate, setPurchaseDate] = useState(item?.purchase_date || "");

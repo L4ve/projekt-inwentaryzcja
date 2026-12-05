@@ -24,9 +24,14 @@ function AccessPage({ apiUrl }) {
     loadUsers().catch((loadError) => setError(loadError.message));
   }, [loadUsers]);
 
+  function clearMessages() {
+    setError("");
+    setMessage("");
+  }
+
   async function createUser(event) {
     event.preventDefault();
-    setError("");
+    clearMessages();
     const email = form.email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return setError("Podaj prawidłowy adres email.");
@@ -48,6 +53,7 @@ function AccessPage({ apiUrl }) {
   }
 
   async function changeRole(id, roleId) {
+    clearMessages();
     const response = await fetch(`${apiUrl}/api/admin/users/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -66,6 +72,7 @@ function AccessPage({ apiUrl }) {
 
   async function removeUser(id) {
     if (!window.confirm("Czy na pewno usunąć tego użytkownika?")) return;
+    clearMessages();
     const response = await fetch(`${apiUrl}/api/admin/users/${id}`, {
       method: "DELETE",
       credentials: "include",

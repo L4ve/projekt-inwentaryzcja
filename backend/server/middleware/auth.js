@@ -36,7 +36,7 @@ export async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Wymagane logowanie.' })
     }
 
-    const role = user.UserRole?.role || 'user'
+    const role = user.UserRole?.role
     if (!canLogIn(role)) {
       return res.status(401).json({ error: 'Wymagane logowanie.' })
     }
