@@ -1,25 +1,22 @@
-import { Router } from 'express'
 import { Item, ItemStatus, Location, User, UserRole } from '../models/index.js'
 import { adminOrManager, onlyAdmin, requireAuth } from '../middleware/auth.js'
 import { parsePositiveInteger, validateItem } from '../utils/validation.js'
 import { actions, saveLog } from '../utils/auditLog.js'
+import { body, errors, idParameter, json, loggedIn, schema } from '../utils/docs.js'
 
-const router = Router()
-
-router.param('id', (req, res, next, id) => {
-  if (!/^[1-9]\d*$/.test(id)) {
+function checkItemId(req, res, next) {
+  if (!/^[1-9]\d*$/.test(req.params.id)) {
     return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
   }
   next()
-})
+}
 
 async function exists(Model, id) {
   const validId = parsePositiveInteger(id)
   return validId !== null && Boolean(await Model.findByPk(validId))
 }
 
-// UWAGA: '/details' musi być przed '/:id', inaczej "details" zostanie potraktowane jako id
-router.get('/details', async (req, res) => {
+async function getItemsWithDetails(req, res) {
   try {
     const items = await Item.findAll({
       include: [
@@ -39,9 +36,9 @@ router.get('/details', async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.get('/:id', async (req, res) => {
+async function getItem(req, res) {
   try {
     const item = await Item.findByPk(req.params.id)
     if (!item) {
@@ -53,9 +50,9 @@ router.get('/:id', async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.get('/', async (req, res) => {
+async function getItems(req, res) {
   try {
     const items = await Item.findAll()
     res.status(200).json(items)
@@ -63,9 +60,9 @@ router.get('/', async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.post('/', requireAuth, onlyAdmin, async (req, res) => {
+async function createItem(req, res) {
   try {
     const {
       inventory_number,
@@ -120,9 +117,9 @@ router.post('/', requireAuth, onlyAdmin, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
+async function updateItem(req, res) {
   try {
     const item = await Item.findByPk(req.params.id)
     if (!item) {
@@ -200,9 +197,9 @@ router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.delete('/:id', requireAuth, onlyAdmin, async (req, res) => {
+async function deleteItem(req, res) {
   try {
     const item = await Item.findByPk(req.params.id)
     if (!item) {
@@ -224,9 +221,9 @@ router.delete('/:id', requireAuth, onlyAdmin, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.patch('/:id/location', requireAuth, adminOrManager, async (req, res) => {
+async function moveItem(req, res) {
   try {
     const item = await Item.findByPk(req.params.id)
     if (!item) {
@@ -252,6 +249,120 @@ router.patch('/:id/location', requireAuth, adminOrManager, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-export default router
+const notFound = json('Nie ma takiego przedmiotu', schema('Error'), { error: 'Przedmiot nie znaleziony.' })
+const duplicate = json('Numer już istnieje', schema('Error'), { error: 'Numer przedmiotu już istnieje.' })
+
+getItems.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Lista sprzętu (same pola tabeli)',
+  description: 'Dostęp: bez logowania.',
+  responses: {
+    200: json('Lista sprzętu', { type: 'array', items: schema('Item') }),
+    ...errors(500),
+  },
+}
+
+getItemsWithDetails.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Lista sprzętu ze statusem, lokalizacją i osobą',
+  description: 'Dostęp: bez logowania.',
+  responses: {
+    200: json('Lista sprzętu ze szczegółami', { type: 'array', items: schema('ItemDetails') }),
+    ...errors(500),
+  },
+}
+
+getItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Jeden przedmiot po id',
+  description: 'Dostęp: bez logowania.',
+  responses: {
+    200: json('Przedmiot', schema('Item')),
+    404: notFound,
+    ...errors(500),
+  },
+}
+
+createItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Dodanie przedmiotu',
+  description: 'Dostęp: tylko admin. Wymagany jest tylko numer inwentarzowy, status domyślnie 1 (active).',
+  security: loggedIn,
+  requestBody: body(schema('ItemInput')),
+  responses: {
+    201: json('Dodano przedmiot', schema('Item')),
+    400: json('Nieprawidłowe dane', schema('Error'), { error: 'Wybrany status, lokalizacja lub użytkownik nie istnieje.' }),
+    409: duplicate,
+    ...errors(401, 403, 500),
+  },
+}
+
+updateItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Edycja przedmiotu',
+  description: 'Dostęp: tylko admin. Trzeba wysłać wszystkie pola, puste pola zapisują się jako null.',
+  security: loggedIn,
+  requestBody: body(schema('ItemInput')),
+  responses: {
+    200: json('Zaktualizowano', {
+      type: 'object',
+      properties: { message: { type: 'string', example: 'Przedmiot zaktualizowany.' }, item: schema('Item') },
+    }),
+    404: notFound,
+    409: duplicate,
+    ...errors(400, 401, 403, 500),
+  },
+}
+
+deleteItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Usunięcie przedmiotu',
+  description: 'Dostęp: tylko admin.',
+  security: loggedIn,
+  responses: {
+    200: json('Usunięto', schema('Message'), { message: 'Przedmiot usunięty.' }),
+    404: notFound,
+    ...errors(401, 403, 500),
+  },
+}
+
+moveItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Przeniesienie przedmiotu do innej sali',
+  description: 'Dostęp: admin lub manager.',
+  security: loggedIn,
+  requestBody: body({
+    type: 'object',
+    required: ['location_id'],
+    properties: { location_id: { type: 'integer' } },
+  }, { location_id: 2 }),
+  responses: {
+    200: json('Przeniesiono', schema('Message'), { message: 'Przedmiot przeniesiony.' }),
+    400: json('Nie ma takiej lokalizacji', schema('Error'), { error: 'Wybrana lokalizacja nie istnieje.' }),
+    404: notFound,
+    ...errors(401, 403, 500),
+  },
+}
+
+export default [
+  { path: '/items', module: { get: getItems, post: [requireAuth, onlyAdmin, createItem] } },
+  { path: '/items/details', module: { get: getItemsWithDetails } },
+  {
+    path: '/items/{id}',
+    module: {
+      parameters: [idParameter],
+      get: [checkItemId, getItem],
+      patch: [checkItemId, requireAuth, onlyAdmin, updateItem],
+      delete: [checkItemId, requireAuth, onlyAdmin, deleteItem],
+    },
+  },
+  {
+    path: '/items/{id}/location',
+    module: {
+      parameters: [idParameter],
+      patch: [checkItemId, requireAuth, adminOrManager, moveItem],
+    },
+  },
+]

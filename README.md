@@ -213,6 +213,8 @@ Kod w `backend/server/` jest podzielony tak, że jedna funkcjonalność to jeden
 ```
 backend/server/
 ├── index.js              # start serwera: middleware i podpięcie tras
+├── openapi.js            # podpięcie tras przez express-openapi i Swagger UI (/api/docs)
+├── openapi.test.js       # test: czy każda trasa ma dokumentację
 ├── config.js             # wczytanie .env, stałe (cookie, tryb produkcyjny)
 ├── db.js                 # połączenie z bazą (Sequelize)
 ├── models/               # po jednym pliku na tabelę
@@ -225,8 +227,11 @@ backend/server/
 │   ├── auth.js           # /api/auth (login, me, logout)
 │   ├── users.js          # /api/admin (użytkownicy i role)
 │   ├── items.js          # /api/items (CRUD sprzętu, szczegóły, przenoszenie)
-│   └── locations.js      # /api/locations
+│   ├── locations.js      # /api/locations
+│   ├── logs.js           # /api/logs
+│   └── status.js         # /api/status
 └── utils/
+    ├── docs.js            # pomocnicze funkcje do opisów tras (apiDoc)
     ├── validation.js      # walidacja e-maila, ID i danych sprzętu
     ├── validation.test.js # testy jednostkowe walidacji
     ├── session.js        # tworzenie sesji i obsługa ciasteczka
@@ -274,412 +279,25 @@ Testy backendu korzystają z wbudowanego runnera Node.js.
 
 ## API
 
-Base URL:
+Dokumentacja API jest generowana z kodu tras przez [express-openapi](https://www.npmjs.com/package/express-openapi), więc zawsze zgadza się z tym, co robi backend. Po uruchomieniu backendu:
 
-```text
-http://localhost:4000
-```
+- http://localhost:4000/api/docs to Swagger UI: lista endpointów, wymagana rola, przykładowe dane i kody odpowiedzi. Przycisk „Try it out” wysyła prawdziwe zapytanie.
+- http://localhost:4000/api/openapi.json to ten sam opis w formacie OpenAPI 3 (np. do importu w Postmanie).
 
-### Status API
+Endpointy z kłódką wymagają zalogowania. W Swaggerze najpierw wykonaj `POST /auth/login`, przeglądarka zapamięta ciasteczko sesji.
 
-```http
-GET /api/status
-```
+### Jak dodać nowy endpoint
 
-Dostęp: bez logowania. Odpowiedź:
+1. W pliku z `backend/server/routes/` napisz funkcję obsługującą zapytanie.
+2. Dopisz pod nią opis `nazwaFunkcji.apiDoc = { ... }`: `tags`, `summary`, `description` zaczynający się od „Dostęp: …” i `responses`. Krótkie pomocnicze funkcje (`json`, `body`, `errors`, `schema`) są w `utils/docs.js`.
+3. Dodaj trasę do listy na końcu pliku, np. `{ path: '/items/{id}', module: { get: [requireAuth, getItem] } }`. Najpierw middleware (np. `requireAuth`, `onlyAdmin`), na końcu funkcja z opisem.
+4. Nowy plik z trasami dopisz do `paths` w `openapi.js`.
+5. Dopisz trasę do listy w `openapi.test.js` i uruchom `npm test`.
 
-```json
-{
-  "status": "ok",
-  "message": "API działa"
-}
-```
-
-Pozostałe endpointy, poza logowaniem, wymagają zalogowania. Bez sesji zwracają `401 Unauthorized`.
-
-### Logowanie
-
-```http
-POST /api/auth/login
-Content-Type: application/json
-```
-
-Przykładowe żądanie:
-
-```json
-{
-  "email": "<adres-email>",
-  "password": "<haslo>"
-}
-```
-
-Poprawne logowanie ustawia ciasteczko sesji i zwraca użytkownika wraz z rolą:
-
-```json
-{
-  "user": {
-    "id": 1,
-    "role": "admin"
-  }
-}
-```
-
-Możliwe błędy:
-
-- `401 Unauthorized` — nieprawidłowy email lub hasło,
-- `403 Forbidden` — konto nie ma roli `admin` ani `manager`,
-- `429 Too Many Requests` — zbyt wiele nieudanych prób logowania.
-
-### Sprawdzenie sesji
-
-```http
-GET /api/auth/me
-```
-
-Dostęp: zalogowani. Zwraca użytkownika w takim samym formacie jak logowanie. Bez sesji zwraca `401 Unauthorized`.
-
-### Wylogowanie
-
-```http
-POST /api/auth/logout
-```
-
-Kończy sesję i zwraca `204 No Content`.
-
-### Pobranie wszystkich elementów
-
-```http
-GET /api/items
-```
-
-Dostęp: bez logowania.
-
-### Pobranie elementów wraz ze szczegółami
-
-```http
-GET /api/items/details
-```
-
-Dostęp: bez logowania. Oprócz pól sprzętu (łącznie z `location_id`, `status_id` i `assigned_to`) zwraca obiekty `status`, `location` i `assignedUser` (lub `null`, gdy brak):
-
-```json
-[
-  {
-    "id": 1,
-    "inventory_number": "INV-2024-001",
-    "manufacturer": "Dell",
-    "model": "Latitude 5540",
-    "purchase_date": "2024-03-12",
-    "purchase_price": "4899.00",
-    "location_id": 1,
-    "status_id": 1,
-    "assigned_to": 2,
-    "status": { "id": 1, "name": "active" },
-    "location": { "id": 1, "building": "Budynek A", "room": "101" },
-    "assignedUser": { "id": 2, "email": "<adres-email>", "role_id": 2, "UserRole": { "role": "manager" } }
-  }
-]
-```
-
-### Pobranie lokalizacji
-
-```http
-GET /api/locations
-```
-
-Dostęp: bez logowania. Zwraca listę lokalizacji:
-
-```json
-[
-  { "id": 1, "building": "Budynek A", "room": "101" }
-]
-```
-
-### Pobranie elementu po ID
-
-```http
-GET /api/items/:id
-```
-
-Dostęp: bez logowania.
-
-Jeśli element nie istnieje:
-
-```json
-{
-  "error": "Item not found"
-}
-```
-
-### Dodanie elementu
-
-```http
-POST /api/items
-Content-Type: application/json
-```
-
-Dostęp: tylko `admin`.
-
-Przykładowe żądanie:
-
-```json
-{
-  "inventory_number": "INV-2026-003",
-  "manufacturer": "Dell",
-  "model": "Latitude 5540",
-  "purchase_date": "2026-01-15",
-  "purchase_price": 4899.00,
-  "location_id": 1,
-  "status_id": 1,
-  "assigned_to": 2
-}
-```
-
-`inventory_number` jest wymagany. Pozostałe pola są opcjonalne i domyślnie otrzymują wartość `null`; `status_id` domyślnie przyjmuje `1`.
-
-Poprawne utworzenie elementu zwraca `201 Created` oraz zapisany rekord:
-
-```json
-{
-  "id": 6,
-  "inventory_number": "INV-2026-003",
-  "manufacturer": "Dell",
-  "model": "Latitude 5540",
-  "purchase_date": "2026-01-15",
-  "purchase_price": 4899,
-  "location_id": 1,
-  "status_id": 1,
-  "assigned_to": 2
-}
-```
-
-Możliwe błędy:
-
-- `400 Bad Request` — brak lub nieprawidłowy numer inwentarzowy albo nieprawidłowa cena,
-- `409 Conflict` — numer inwentarzowy już istnieje,
-- `500 Internal Server Error` — błąd serwera lub bazy danych (także wtedy, gdy `status_id` lub `location_id` wskazuje nieistniejący rekord).
-
-### Aktualizacja elementu
-
-```http
-PATCH /api/items/:id
-Content-Type: application/json
-```
-
-Dostęp: tylko `admin`.
-
-Endpoint wymaga pełnego zestawu pól (jak przy dodawaniu, w tym `inventory_number`). Częściowa aktualizacja nie jest obsługiwana i zwraca `400`.
-
-Przykład:
-
-```json
-{
-  "inventory_number": "INV-2026-003",
-  "manufacturer": "Dell",
-  "model": "Latitude 5540",
-  "purchase_date": "2026-01-15",
-  "purchase_price": 4500.00,
-  "location_id": 2,
-  "status_id": 1,
-  "assigned_to": 2
-}
-```
-
-Endpoint obsługuje pola:
-
-```text
-inventory_number
-manufacturer
-model
-purchase_date
-purchase_price
-location_id
-status_id
-assigned_to
-```
-
-Odpowiedź zawiera komunikat i zaktualizowany rekord:
-
-```json
-{
-  "message": "Item updated",
-  "item": {
-    "id": 6,
-    "inventory_number": "INV-2026-003",
-    "manufacturer": "Dell",
-    "model": "Latitude 5540",
-    "purchase_date": "2026-01-15",
-    "purchase_price": 4500,
-    "location_id": 2,
-    "status_id": 1,
-    "assigned_to": 2
-  }
-}
-```
-
-Możliwe błędy:
-
-- `400 Bad Request` — nieprawidłowe dane, w tym brak numeru inwentarzowego,
-- `404 Not Found` — element nie istnieje,
-- `409 Conflict` — numer inwentarzowy już istnieje.
-
-### Usunięcie elementu
-
-```http
-DELETE /api/items/:id
-```
-
-Dostęp: tylko `admin`.
-
-Odpowiedź:
-
-```json
-{
-  "message": "Item deleted"
-}
-```
-
-### Przeniesienie elementu
-
-```http
-PATCH /api/items/:id/location
-Content-Type: application/json
-```
-
-Dostęp: `admin` oraz `manager`.
-
-Przykład:
-
-```json
-{
-  "location_id": 2
-}
-```
-
-Odpowiedź:
-
-```json
-{
-  "message": "Item moved"
-}
-```
-
-`location_id` musi wskazywać istniejącą lokalizację, w przeciwnym razie serwer zwróci `500`.
-
-### Lista użytkowników
-
-```http
-GET /api/admin/users
-```
-
-Dostęp: tylko `admin`. Odpowiedź:
-
-```json
-[
-  { "id": 1, "email": "<adres-email>", "roleId": 1, "role": "admin" }
-]
-```
-
-### Lista ról
-
-```http
-GET /api/admin/roles
-```
-
-Dostęp: tylko `admin`. Zwraca role, które można przypisać użytkownikom:
-
-```json
-[
-  { "id": 1, "role": "admin" },
-  { "id": 2, "role": "manager" }
-]
-```
-
-### Dodanie użytkownika
-
-```http
-POST /api/admin/users
-Content-Type: application/json
-```
-
-**Nowa sekcja: Responsywność strony (RWD)**
-markdown
 ## Responsywność strony (RWD)
-```
+
 Interfejs użytkownika został zaprojektowany w podejściu *Mobile-First* z użyciem nowoczesnych technik CSS (Grid, Flexbox oraz zapytania mediów – *Media Queries*). 
 - **Urządzenia mobilne (smartfony, tablety):** Tabele danych przekształcają się w czytelne karty lub posiadają poziomy pasek przewijania, menu nawigacyjne dopasowuje się do mniejszych ekranów, a formularze i przyciski akcji są zoptymalizowane pod kątem sterowania dotykowego.
-```
-
-Dostęp: tylko `admin`. To jedyny sposób zakładania kont.
-
-Przykładowe żądanie:
-
-```json
-{
-  "email": "<adres-email>",
-  "password": "<silne-haslo>",
-  "roleId": 2
-}
-```
-
-Usuwanie danych
-```
-POST /api/admin/db/reset
-{
-  "message": "Baza danych została zresetowana, a dane usunięte."
-}
-```
-
-Hasło musi mieć od 12 do 128 znaków. Poprawne utworzenie zwraca `201 Created` oraz użytkownika:
-
-```json
-{
-  "id": 4,
-  "email": "<adres-email>",
-  "roleId": 2,
-  "role": "manager"
-}
-```
-
-Możliwe błędy:
-
-- `400 Bad Request` — nieprawidłowy email, hasło lub rola,
-- `409 Conflict` — adres email jest już zajęty.
-
-### Zmiana roli użytkownika
-
-```http
-PATCH /api/admin/users/:id
-Content-Type: application/json
-```
-
-Dostęp: tylko `admin`.
-
-Przykład:
-
-```json
-{
-  "roleId": 2
-}
-```
-
-Odpowiedź:
-
-```json
-{
-  "message": "Rola została zmieniona."
-}
-```
-
-Admin nie może odebrać sobie roli `admin`, a system musi mieć co najmniej jednego admina (w obu przypadkach `400 Bad Request`).
-
-### Usunięcie użytkownika
-
-```http
-DELETE /api/admin/users/:id
-```
-
-Dostęp: tylko `admin`. Poprawne usunięcie zwraca `204 No Content`. Admin nie może usunąć własnego konta ani ostatniego admina (`400 Bad Request`), a nieistniejący użytkownik daje `404 Not Found`.
 
 ## Model danych
 
