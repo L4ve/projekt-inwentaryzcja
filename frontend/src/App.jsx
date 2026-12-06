@@ -45,6 +45,7 @@ function App() {
 
   const handleSessionExpired = useCallback(() => {
     if (!user) return;
+    sessionStorage.removeItem("inventoryProgress");
     setUser(null);
     setAuthMessage("Sesja wygasła. Zaloguj się ponownie.");
     goToPage("login", true);
@@ -100,6 +101,7 @@ function App() {
 
     setLogoutError("");
     setAuthMessage("");
+    sessionStorage.removeItem("inventoryProgress");
     setUser(null);
     goToPage("equipment");
   }

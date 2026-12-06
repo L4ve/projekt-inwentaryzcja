@@ -66,7 +66,7 @@ function InventoryPage() {
     try {
       sessionStorage.setItem(inventoryProgressKey, JSON.stringify({ locationId, scannedCodes }));
     } catch {
-      return;
+      // Storage can be unavailable in private browsing.
     }
   }, [locationId, scannedCodes]);
 

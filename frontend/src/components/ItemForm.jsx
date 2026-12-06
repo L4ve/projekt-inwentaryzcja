@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { createItem, updateItem } from "../api/items";
 
 const statuses = [
@@ -44,7 +44,6 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
   const [assignedTo, setAssignedTo] = useState(item?.assigned_to?.toString() || item?.assignedUser?.id?.toString() || "");
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const savingRef = useRef(false);
 
   function changeInventoryNumber(event) {
     setInventoryNumber(event.target.value);
@@ -60,7 +59,7 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (savingRef.current) return;
+    if (isSaving) return;
     setError("");
 
     const data = {
@@ -80,7 +79,6 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
       return;
     }
 
-    savingRef.current = true;
     setIsSaving(true);
     try {
       if (item) {
@@ -92,7 +90,6 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
     } catch (saveError) {
       setError(saveError.message);
     } finally {
-      savingRef.current = false;
       setIsSaving(false);
     }
   }

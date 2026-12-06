@@ -17,13 +17,14 @@ export function validateItem(data) {
   if (typeof data.inventory_number !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(data.inventory_number.trim()))
     return 'Numer inwentarzowy ma nieprawidłowy format'
 
-  for (const [field, label] of [['manufacturer', 'Producent'], ['model', 'Model']]) {
-    const value = data[field]
-    if (value !== null && value !== undefined && typeof value !== 'string')
-      return `${label} musi być tekstem.`
-    if (typeof value === 'string' && value.length > 100)
-      return `${label} nie może mieć więcej niż 100 znaków.`
-  }
+  if (data.manufacturer !== null && data.manufacturer !== undefined && typeof data.manufacturer !== 'string')
+    return 'Producent musi być tekstem.'
+  if (typeof data.manufacturer === 'string' && data.manufacturer.length > 100)
+    return 'Producent nie może mieć więcej niż 100 znaków.'
+  if (data.model !== null && data.model !== undefined && typeof data.model !== 'string')
+    return 'Model musi być tekstem.'
+  if (typeof data.model === 'string' && data.model.length > 100)
+    return 'Model nie może mieć więcej niż 100 znaków.'
 
   const purchaseDate = data.purchase_date
   if (purchaseDate !== null && purchaseDate !== undefined && purchaseDate !== '') {
