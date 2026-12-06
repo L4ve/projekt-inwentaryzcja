@@ -66,6 +66,19 @@ const apiDoc = {
           assigned_to: { type: 'integer', nullable: true, example: null },
         },
       },
+      ItemPatch: {
+        type: 'object',
+        properties: {
+          inventory_number: { type: 'string', example: 'INV-2024-100' },
+          manufacturer: { type: 'string', nullable: true, example: 'Dell' },
+          model: { type: 'string', nullable: true, example: 'Latitude 5540' },
+          purchase_date: { type: 'string', format: 'date', nullable: true, example: '2024-03-12' },
+          purchase_price: { type: 'number', nullable: true, minimum: 0, example: 4899 },
+          location_id: { type: 'integer', nullable: true, example: 1 },
+          status_id: { type: 'integer', example: 1 },
+          assigned_to: { type: 'integer', nullable: true, example: null },
+        },
+      },
       ItemDetails: {
         allOf: [
           schema('Item'),

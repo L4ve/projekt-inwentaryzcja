@@ -53,3 +53,15 @@ test('każda trasa ma opis, dostęp i odpowiedzi', async () => {
     }
   }
 })
+
+test('dokumentacja PATCH przedmiotu opisuje częściową aktualizację', async () => {
+  const api = await setupApi(express())
+  const patch = api.apiDoc.paths['/items/{id}'].patch
+
+  assert.match(patch.description, /pominięte pola pozostają bez zmian/)
+  assert.match(patch.description, /null lub pusty ciąg czyści opcjonalne pola/)
+  assert.deepEqual(patch.requestBody.content['application/json'].schema, {
+    $ref: '#/components/schemas/ItemPatch',
+  })
+  assert.equal(api.apiDoc.components.schemas.ItemPatch.required, undefined)
+})
