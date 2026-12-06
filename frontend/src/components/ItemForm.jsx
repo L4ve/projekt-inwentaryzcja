@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createItem, updateItem } from "../api/items";
 
 const statuses = [
@@ -43,6 +43,8 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
   const [statusId, setStatusId] = useState(item?.status_id?.toString() || item?.status?.id?.toString() || "1");
   const [assignedTo, setAssignedTo] = useState(item?.assigned_to?.toString() || item?.assignedUser?.id?.toString() || "");
   const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
 
   function changeInventoryNumber(event) {
     setInventoryNumber(event.target.value);
@@ -58,6 +60,7 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (savingRef.current) return;
     setError("");
 
     const data = {
@@ -77,6 +80,8 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
       return;
     }
 
+    savingRef.current = true;
+    setIsSaving(true);
     try {
       if (item) {
         await updateItem(item.id, data);
@@ -86,6 +91,9 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
       onSaved();
     } catch (saveError) {
       setError(saveError.message);
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
     }
   }
 
@@ -98,10 +106,10 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
     <form className="item-form" onSubmit={handleSubmit}>
       <div className="modal-body row g-3 mx-0 px-2">
         <label className="col-12 form-label small fw-medium mb-0">Numer inwentarzowy<input className="form-control font-monospace mt-1" value={inventoryNumber} onChange={changeInventoryNumber} required maxLength="100" /></label>
-        <label className="col-sm-6 form-label small fw-medium mb-0">Producent<input className="form-control mt-1" value={manufacturer} onChange={changeManufacturer} /></label>
-        <label className="col-sm-6 form-label small fw-medium mb-0">Model<input className="form-control mt-1" value={model} onChange={changeModel} /></label>
+        <label className="col-sm-6 form-label small fw-medium mb-0">Producent<input className="form-control mt-1" value={manufacturer} onChange={changeManufacturer} maxLength="100" /></label>
+        <label className="col-sm-6 form-label small fw-medium mb-0">Model<input className="form-control mt-1" value={model} onChange={changeModel} maxLength="100" /></label>
         <label className="col-sm-6 form-label small fw-medium mb-0">Data zakupu<input className="form-control mt-1" type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></label>
-        <label className="col-sm-6 form-label small fw-medium mb-0">Cena<input className="form-control mt-1" type="number" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} /></label>
+        <label className="col-sm-6 form-label small fw-medium mb-0">Cena<input className="form-control mt-1" type="number" min="0" max="99999999.99" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} /></label>
         <label className="col-12 form-label small fw-medium mb-0">Lokalizacja<select className="form-select mt-1" value={locationId} onChange={(event) => setLocationId(event.target.value)}>
           <option value="">Bez lokalizacji</option>
           {locations.map((location) => <option key={location.id} value={location.id}>{location.building}, {location.room}</option>)}
@@ -117,7 +125,7 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
       </div>
       <div className="modal-footer">
         <button className="btn btn-outline-secondary" type="button" onClick={onCancel}>Anuluj</button>
-        <button className="btn btn-primary" type="submit">{item ? "Zapisz zmiany" : "Zapisz"}</button>
+        <button className="btn btn-primary" type="submit" disabled={isSaving}>{isSaving ? "Zapisywanie..." : item ? "Zapisz zmiany" : "Zapisz"}</button>
       </div>
     </form>
   );

@@ -26,6 +26,10 @@ app.use(express.json({ limit: '10kb' }))
 // Trasy i dokumentacja: /api/docs (Swagger UI) i /api/openapi.json
 await setupApi(app)
 
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Nie znaleziono endpointu API.' })
+})
+
 startServer()
 
 async function startServer() {

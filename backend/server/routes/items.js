@@ -75,7 +75,20 @@ async function createItem(req, res) {
       assigned_to = null,
     } = req.body
 
-    const validationError = validateItem({ inventory_number, purchase_price })
+    const normalizedInventoryNumber = typeof inventory_number === 'string'
+      ? inventory_number.trim()
+      : inventory_number
+    const normalizedPurchasePrice = typeof purchase_price === 'string' && purchase_price.trim() === ''
+      ? null
+      : purchase_price
+    const normalizedPurchaseDate = purchase_date === '' ? null : purchase_date
+    const validationError = validateItem({
+      inventory_number: normalizedInventoryNumber,
+      manufacturer,
+      model,
+      purchase_date: normalizedPurchaseDate,
+      purchase_price: normalizedPurchasePrice,
+    })
     if (validationError) {
       return res.status(400).json({ error: validationError })
     }
@@ -91,11 +104,11 @@ async function createItem(req, res) {
     }
 
     const item = await Item.create({
-      inventory_number,
+      inventory_number: normalizedInventoryNumber,
       manufacturer,
       model,
-      purchase_date,
-      purchase_price,
+      purchase_date: normalizedPurchaseDate,
+      purchase_price: normalizedPurchasePrice === null ? null : Number(normalizedPurchasePrice),
       location_id,
       status_id,
       assigned_to,
@@ -126,26 +139,33 @@ async function updateItem(req, res) {
       return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
     }
 
-    const oldStatusId = item.status_id
-
     const inventory_number = typeof req.body.inventory_number === 'string'
       ? req.body.inventory_number.trim()
       : ''
     const manufacturer = req.body.manufacturer || null
     const model = req.body.model || null
     const purchase_date = req.body.purchase_date || null
-    const purchase_price = req.body.purchase_price === null || req.body.purchase_price === ''
+    const purchasePriceInput = req.body.purchase_price
+    const purchase_price = purchasePriceInput === null
+      || purchasePriceInput === undefined
+      || (typeof purchasePriceInput === 'string' && purchasePriceInput.trim() === '')
       ? null
-      : Number(req.body.purchase_price)
-    const location_id = req.body.location_id === null || req.body.location_id === ''
+      : Number(purchasePriceInput)
+    const location_id = req.body.location_id === null || req.body.location_id === undefined || req.body.location_id === ''
       ? null
       : Number(req.body.location_id)
     const status_id = Number(req.body.status_id)
-    const assigned_to = req.body.assigned_to === null || req.body.assigned_to === ''
+    const assigned_to = req.body.assigned_to === null || req.body.assigned_to === undefined || req.body.assigned_to === ''
       ? null
       : Number(req.body.assigned_to)
 
-    const validationError = validateItem({ inventory_number, purchase_price })
+    const validationError = validateItem({
+      inventory_number,
+      manufacturer,
+      model,
+      purchase_date,
+      purchase_price: purchasePriceInput,
+    })
     if (validationError || !Number.isInteger(status_id) || status_id <= 0) {
       return res.status(400).json({ error: validationError || 'Nieprawidłowe dane sprzętu.' })
     }
@@ -160,7 +180,7 @@ async function updateItem(req, res) {
       return res.status(400).json({ error: 'Wybrany status, lokalizacja lub użytkownik nie istnieje.' })
     }
 
-    await item.update({
+    const updatedValues = {
       inventory_number,
       manufacturer,
       model,
@@ -169,24 +189,47 @@ async function updateItem(req, res) {
       location_id,
       status_id,
       assigned_to,
+    }
+
+    const oldStatusId = Number(item.status_id)
+    const changed = Object.entries(updatedValues).some(([field, value]) => {
+      const currentValue = item[field]
+      if (currentValue === null || currentValue === undefined || value === null || value === undefined) {
+        return currentValue !== value
+      }
+      if (['purchase_price', 'location_id', 'status_id', 'assigned_to'].includes(field)) {
+        return Number(currentValue) !== Number(value)
+      }
+      return String(currentValue) !== String(value)
     })
 
-    if (oldStatusId !== status_id) {
-      const oldStatus = await ItemStatus.findByPk(oldStatusId)
+    if (changed) {
+      await item.update(updatedValues)
 
-      await saveLog(
-        req.user.id,
-        item.id,
-        actions.statusChange,
-        `Zmiana statusu ${inventory_number}: ${oldStatus?.name} -> ${status.name}`,
-      )
-    } else {
-      await saveLog(
-        req.user.id,
-        item.id,
-        actions.update,
-        `Edytowano ${inventory_number}`,
-      )
+      if (oldStatusId !== status_id) {
+        const oldStatus = await ItemStatus.findByPk(oldStatusId)
+        const statusLabels = {
+          active: 'Aktywny',
+          in_repair: 'W naprawie',
+          in_storage: 'W magazynie',
+          retired: 'Wycofany',
+          lost: 'Zaginiony',
+        }
+
+        await saveLog(
+          req.user.id,
+          item.id,
+          actions.statusChange,
+          `Zmiana statusu ${inventory_number}: ${statusLabels[oldStatus?.name] || oldStatus?.name} -> ${statusLabels[status.name] || status.name}`,
+        )
+      } else {
+        await saveLog(
+          req.user.id,
+          item.id,
+          actions.update,
+          `Edytowano ${inventory_number}`,
+        )
+      }
     }
 
     res.status(200).json({ message: 'Przedmiot zaktualizowany.', item })
@@ -293,7 +336,11 @@ createItem.apiDoc = {
   requestBody: body(schema('ItemInput')),
   responses: {
     201: json('Dodano przedmiot', schema('Item')),
-    400: json('Nieprawidłowe dane', schema('Error'), { error: 'Wybrany status, lokalizacja lub użytkownik nie istnieje.' }),
+    400: json(
+      'Nieprawidłowe dane: numer inwentarzowy, producent i model mogą mieć maksymalnie 100 znaków, data musi być prawidłowa, cena musi mieścić się w zakresie 0–99 999 999,99, a wskazany status, lokalizacja i użytkownik muszą istnieć.',
+      schema('Error'),
+      { error: 'Cena zakupu musi być liczbą.' },
+    ),
     409: duplicate,
     ...errors(401, 403, 500),
   },
@@ -302,7 +349,7 @@ createItem.apiDoc = {
 updateItem.apiDoc = {
   tags: ['Sprzęt'],
   summary: 'Edycja przedmiotu',
-  description: 'Dostęp: tylko admin. Trzeba wysłać wszystkie pola, puste pola zapisują się jako null.',
+  description: 'Dostęp: tylko admin. Wymagany jest numer inwentarzowy i status; brak lub pusta cena jest dozwolona. Pozostałe puste pola zapisują się jako null.',
   security: loggedIn,
   requestBody: body(schema('ItemInput')),
   responses: {
@@ -312,7 +359,12 @@ updateItem.apiDoc = {
     }),
     404: notFound,
     409: duplicate,
-    ...errors(400, 401, 403, 500),
+    400: json(
+      'Nieprawidłowe dane: numer inwentarzowy, producent i model mogą mieć maksymalnie 100 znaków, data musi być prawidłowa, cena musi mieścić się w zakresie 0–99 999 999,99, a wskazany status, lokalizacja i użytkownik muszą istnieć.',
+      schema('Error'),
+      { error: 'Cena zakupu nie może być ujemna.' },
+    ),
+    ...errors(401, 403, 500),
   },
 }
 

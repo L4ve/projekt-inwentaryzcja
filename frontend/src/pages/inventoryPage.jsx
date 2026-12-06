@@ -3,6 +3,22 @@ import { getItemsWithDetails, getLocations } from "../api/items";
 import { ScannerView, beep, unlockSound } from "../components/Scanner";
 import { printLabelSheet } from "../components/Label";
 
+const inventoryProgressKey = "inventoryProgress";
+
+function getSavedProgress() {
+  try {
+    const savedProgress = JSON.parse(sessionStorage.getItem(inventoryProgressKey) || "{}");
+    return {
+      locationId: typeof savedProgress.locationId === "string" ? savedProgress.locationId : "",
+      scannedCodes: Array.isArray(savedProgress.scannedCodes)
+        ? savedProgress.scannedCodes.filter((code) => typeof code === "string")
+        : [],
+    };
+  } catch {
+    return { locationId: "", scannedCodes: [] };
+  }
+}
+
 function ResultList({ title, color, rows }) {
   return (
     <div className="card overflow-hidden">
@@ -35,8 +51,9 @@ function locationName(location) {
 function InventoryPage() {
   const [items, setItems] = useState([]);
   const [locations, setLocations] = useState([]);
-  const [locationId, setLocationId] = useState("");
-  const [scannedCodes, setScannedCodes] = useState([]);
+  const [savedProgress] = useState(getSavedProgress);
+  const [locationId, setLocationId] = useState(savedProgress.locationId);
+  const [scannedCodes, setScannedCodes] = useState(savedProgress.scannedCodes);
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState("");
 
@@ -44,6 +61,14 @@ function InventoryPage() {
     getItemsWithDetails().then(setItems).catch((loadError) => setError(loadError.message));
     getLocations().then(setLocations).catch((loadError) => setError(loadError.message));
   }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(inventoryProgressKey, JSON.stringify({ locationId, scannedCodes }));
+    } catch {
+      return;
+    }
+  }, [locationId, scannedCodes]);
 
   function handleScan(code) {
     setScannedCodes((previousCodes) => {
