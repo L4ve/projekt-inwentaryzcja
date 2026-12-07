@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { createItem, deleteItem, getItemsWithDetails, getLocations, getUsers, moveItem } from '../api/items'
+import { createItem, deleteItem, getItemsWithDetails, getLocations, getUsers, moveItem, updateItem } from '../api/items'
 import { createItemsCsv, itemFromCsvRow, parseItemsCsv } from '../utils/itemsCsv'
 import ItemForm from './ItemForm'
 import Scanner from './Scanner'
 import Label from './Label'
 
-const csvHelp = 'Wymagana kolumna inventory_number; opcjonalnie manufacturer, model, '
+const csvHelp = 'Import dodaje nowe pozycje i aktualizuje istniejące według numeru inwentarzowego. '
+  + 'Puste pola pozostawiają istniejące dane bez zmian. Wymagana kolumna inventory_number; opcjonalnie manufacturer, model, '
   + 'purchase_date (RRRR-MM-DD), purchase_price, location_id, status_id (1–5), assigned_to. ID znajdziesz w eksporcie.'
 
 const statusLabels = {
@@ -59,8 +60,8 @@ function Toolbar({ search, onSearchChange, statusFilter, onStatusFilterChange, a
       <select className="form-select fw-medium" aria-label="Przypisany" value={assignedFilter} onChange={(e) => onAssignedFilterChange(e.target.value)}>
         <option value="Wszyscy">Przypisany: Wszyscy</option>
         <option value="Nikt">Przypisany: Nikt</option>
-        {assignedUsers.map((role) => (
-          <option key={role} value={role}>Przypisany: {role}</option>
+        {assignedUsers.map((user) => (
+          <option key={user.id} value={user.id}>Przypisany: {user.email}</option>
         ))}
       </select>
       <select className="form-select fw-medium sort-select" aria-label="Sortowanie" value={sortBy} onChange={(event) => onSortChange(event.target.value)}>
@@ -129,11 +130,15 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   }, [])
 
   useEffect(() => {
-    const roles = [...new Set(items
-      .map((item) => item.assignedUser?.UserRole?.role)
-      .filter(Boolean))]
-      .sort((first, second) => first.localeCompare(second))
-    onAssignedUsersChange(roles)
+    const usersById = new Map()
+    for (const item of items) {
+      const user = item.assignedUser
+      if (user?.id != null && user.email) {
+        usersById.set(user.id, { id: user.id, email: user.email })
+      }
+    }
+    const users = [...usersById.values()].sort((first, second) => first.email.localeCompare(second.email))
+    onAssignedUsersChange(users)
   }, [items, onAssignedUsersChange])
 
   useEffect(() => {
@@ -141,6 +146,25 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
     return () => {
       document.body.style.overflow = ''
     }
+  }, [showForm, showScanner, labelItem])
+
+  useEffect(() => {
+    if (!showForm && !showScanner && !labelItem) return
+
+    function handleEscape(event) {
+      if (event.key !== 'Escape') return
+      if (labelItem) {
+        setLabelItem(null)
+      } else if (showScanner) {
+        setShowScanner(false)
+      } else {
+        setShowForm(false)
+        setEditingItem(null)
+      }
+    }
+
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
   }, [showForm, showScanner, labelItem])
 
   function openForm() {
@@ -225,25 +249,41 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
 
     try {
       const records = parseItemsCsv(await file.text())
-      const [availableLocations, availableUsers] = await Promise.all([getLocations(), getUsers()])
+      const [availableLocations, availableUsers, currentItems] = await Promise.all([
+        getLocations(),
+        getUsers(),
+        getItemsWithDetails(),
+      ])
       const locationIds = new Set(availableLocations.map((location) => Number(location.id)))
       const userIds = new Set(availableUsers.map((user) => Number(user.id)))
       const errors = []
-      let imported = 0
+      const itemsByNumber = new Map(currentItems.map((item) => [item.inventory_number, item]))
+      let added = 0
+      let updated = 0
 
       for (const record of records) {
         try {
-          await createItem(itemFromCsvRow(record.values, { locationIds, userIds }))
-          imported += 1
+          const inventoryNumber = record.values.inventory_number?.trim() ?? ''
+          const existingItem = itemsByNumber.get(inventoryNumber)
+          const itemData = itemFromCsvRow(record.values, { locationIds, userIds }, existingItem)
+          if (existingItem) {
+            await updateItem(existingItem.id, itemData)
+            itemsByNumber.set(inventoryNumber, { ...existingItem, ...itemData })
+            updated += 1
+          } else {
+            const createdItem = await createItem(itemData)
+            itemsByNumber.set(inventoryNumber, createdItem)
+            added += 1
+          }
         } catch (importError) {
           errors.push(`Wiersz ${record.line}: ${importError.message}`)
         }
       }
 
-      if (imported > 0) {
+      if (added > 0 || updated > 0) {
         await loadItems()
       }
-      setImportResult({ imported, total: records.length, errors })
+      setImportResult({ added, updated, total: records.length, errors })
     } catch (importError) {
       setImportResult({ fatalError: importError.message, errors: [] })
     } finally {
@@ -298,7 +338,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
         <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
           <div className="modal-content border-0 shadow-lg">
             <div className="modal-header bg-body-tertiary">
-              <h2 className="modal-title fs-6 fw-semibold">{editingItem ? `Edycja: ${editingItem.manufacturer} ${editingItem.model}` : 'Dodaj nowy sprzęt'}</h2>
+              <h2 className="modal-title fs-6 fw-semibold">{editingItem ? `Edycja: ${[editingItem.manufacturer, editingItem.model].filter((value) => typeof value === 'string' && value.trim()).join(' ') || editingItem.inventory_number}` : 'Dodaj nowy sprzęt'}</h2>
               {editingItem && (
                 <button type="button" className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 ms-auto" onClick={() => setLabelItem(editingItem)}>
                   <i className="bi bi-upc" />
@@ -340,7 +380,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
     const matchesStatus = statusFilter === "Wszystkie" || item.status?.name === statusFilter
     const matchesAssigned = assignedFilter === "Wszyscy"
       || (assignedFilter === "Nikt" && !item.assignedUser)
-      || item.assignedUser?.UserRole?.role === assignedFilter
+      || String(item.assignedUser?.id) === assignedFilter
     return matchesSearch && matchesStatus && matchesAssigned
   })
 
@@ -397,7 +437,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
           {importResult.fatalError ? (
             <p>Import przerwany: {importResult.fatalError}</p>
           ) : (
-            <p>Import zakończony: dodano {importResult.imported} z {importResult.total} pozycji.</p>
+            <p>Import zakończony: dodano {importResult.added}, zaktualizowano {importResult.updated} z {importResult.total} pozycji.</p>
           )}
           {importResult.errors.length > 0 && (
             <ul>
@@ -444,7 +484,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
                     <td>
                       <span className="inventory-tag badge font-monospace fw-medium text-body bg-body-tertiary border">{item.inventory_number}</span>
                     </td>
-                    <td className="product fw-medium text-body">{item.manufacturer} {item.model}</td>
+                    <td className="product fw-medium text-body">{[item.manufacturer, item.model].filter((value) => typeof value === 'string' && value.trim()).join(' ') || <span className="text-secondary">—</span>}</td>
                     <td data-label="Lokalizacja">
                       {item.location ? `${item.location.building}, ${item.location.room}` : <span className="text-secondary">—</span>}
                     </td>
