@@ -4,11 +4,7 @@ import helmet from 'helmet'
 import './config.js'
 import { sequelize } from './db.js'
 import './models/index.js'
-import authRoutes from './routes/auth.js'
-import usersRoutes from './routes/users.js'
-import itemsRoutes from './routes/items.js'
-import locationsRoutes from './routes/locations.js'
-import logsRoutes from './routes/logs.js'
+import { setupApi } from './openapi.js'
 
 const app = express()
 const PORT = process.env.PORT || 4000
@@ -27,18 +23,12 @@ app.use(cors({
 app.use(express.json({ limit: '10kb' }))
 
 // --- ROUTING ---
-app.get('/api/status', (req, res) => {
-  res.status(200).json({
-    status: 'ok',
-    message: 'API działa',
-  })
-})
+// Trasy i dokumentacja: /api/docs (Swagger UI) i /api/openapi.json
+await setupApi(app)
 
-app.use('/api/auth', authRoutes)
-app.use('/api/admin', usersRoutes)
-app.use('/api/items', itemsRoutes)
-app.use('/api/locations', locationsRoutes)
-app.use('/api/logs', logsRoutes)
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Nie znaleziono endpointu API.' })
+})
 
 startServer()
 
