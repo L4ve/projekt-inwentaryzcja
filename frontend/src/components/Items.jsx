@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createItem, deleteItem, getItemsWithDetails, getLocations, getUsers, moveItem, updateItem } from '../api/items'
+import { deleteItem, getItemsWithDetails, getLocations, getUsers, importItems, moveItem } from '../api/items'
 import { createItemsCsv, itemFromCsvRow, parseItemsCsv } from '../utils/itemsCsv'
 import ItemForm from './ItemForm'
 import Scanner from './Scanner'
@@ -258,32 +258,39 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
       const userIds = new Set(availableUsers.map((user) => Number(user.id)))
       const errors = []
       const itemsByNumber = new Map(currentItems.map((item) => [item.inventory_number, item]))
-      let added = 0
-      let updated = 0
+      const rowsToSend = []
+      const linesToSend = []
 
+      // najpierw sprawdzamy wiersze tutaj, a poprawne wysyłamy jednym zapytaniem
       for (const record of records) {
         try {
           const inventoryNumber = record.values.inventory_number?.trim() ?? ''
           const existingItem = itemsByNumber.get(inventoryNumber)
-          const itemData = itemFromCsvRow(record.values, { locationIds, userIds }, existingItem)
-          if (existingItem) {
-            await updateItem(existingItem.id, itemData)
-            itemsByNumber.set(inventoryNumber, { ...existingItem, ...itemData })
-            updated += 1
-          } else {
-            const createdItem = await createItem(itemData)
-            itemsByNumber.set(inventoryNumber, createdItem)
-            added += 1
-          }
+          rowsToSend.push(itemFromCsvRow(record.values, { locationIds, userIds }, existingItem))
+          linesToSend.push(record.line)
         } catch (importError) {
           errors.push(`Wiersz ${record.line}: ${importError.message}`)
+        }
+      }
+
+      let added = 0
+      let updated = 0
+      let unchanged = 0
+      if (rowsToSend.length > 0) {
+        const result = await importItems(rowsToSend)
+        added = result.added
+        updated = result.updated
+        unchanged = result.unchanged
+        // serwer zwraca numer pozycji w wysłanej liście, a my pokazujemy numer wiersza w pliku
+        for (const rowError of result.errors) {
+          errors.push(`Wiersz ${linesToSend[rowError.index]}: ${rowError.error}`)
         }
       }
 
       if (added > 0 || updated > 0) {
         await loadItems()
       }
-      setImportResult({ added, updated, total: records.length, errors })
+      setImportResult({ added, updated, unchanged, total: records.length, errors })
     } catch (importError) {
       setImportResult({ fatalError: importError.message, errors: [] })
     } finally {
@@ -437,7 +444,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
           {importResult.fatalError ? (
             <p>Import przerwany: {importResult.fatalError}</p>
           ) : (
-            <p>Import zakończony: dodano {importResult.added}, zaktualizowano {importResult.updated} z {importResult.total} pozycji.</p>
+            <p>Import zakończony: dodano {importResult.added}, zaktualizowano {importResult.updated}, bez zmian {importResult.unchanged} z {importResult.total} pozycji.</p>
           )}
           {importResult.errors.length > 0 && (
             <ul>

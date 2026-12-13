@@ -1,4 +1,5 @@
-import { Item, ItemStatus, Location, User, UserRole } from '../models/index.js'
+import { sequelize } from '../db.js'
+import { AuditLog, Item, ItemStatus, Location, User, UserRole } from '../models/index.js'
 import { adminOrManager, onlyAdmin, requireAuth } from '../middleware/auth.js'
 import { parsePositiveInteger, validateItem } from '../utils/validation.js'
 import { actions, saveLog } from '../utils/auditLog.js'
@@ -313,6 +314,187 @@ async function moveItem(req, res) {
   }
 }
 
+// Import CSV: cały plik przychodzi w jednym zapytaniu.
+// Do bazy idzie kilka zapytań, niezależnie od tego, ile wierszy ma plik.
+const maxImportRows = 1000
+
+// Zamienia wiersz z pliku na dane przedmiotu
+function rowToItem(row) {
+  let inventoryNumber = ''
+  if (typeof row.inventory_number === 'string') {
+    inventoryNumber = row.inventory_number.trim()
+  }
+
+  let price = null
+  if (row.purchase_price !== null && row.purchase_price !== undefined && row.purchase_price !== '') {
+    price = Number(row.purchase_price)
+  }
+
+  return {
+    inventory_number: inventoryNumber,
+    manufacturer: row.manufacturer || null,
+    model: row.model || null,
+    purchase_date: row.purchase_date || null,
+    purchase_price: price,
+    location_id: row.location_id ? Number(row.location_id) : null,
+    status_id: row.status_id ? Number(row.status_id) : 1,
+    assigned_to: row.assigned_to ? Number(row.assigned_to) : null,
+  }
+}
+
+// Zwraca komunikat błędu albo null, gdy wiersz jest poprawny
+function checkImportedItem(item, row, statusIds, locationIds, userIds) {
+  const validationError = validateItem({
+    inventory_number: item.inventory_number,
+    manufacturer: item.manufacturer,
+    model: item.model,
+    purchase_date: item.purchase_date,
+    purchase_price: row.purchase_price,
+  })
+  if (validationError) {
+    return validationError
+  }
+  if (!statusIds.includes(item.status_id)) {
+    return `Status o ID ${row.status_id} nie istnieje.`
+  }
+  if (item.location_id !== null && !locationIds.includes(item.location_id)) {
+    return `Lokalizacja o ID ${row.location_id} nie istnieje.`
+  }
+  if (item.assigned_to !== null && !userIds.includes(item.assigned_to)) {
+    return `Użytkownik o ID ${row.assigned_to} nie istnieje.`
+  }
+  return null
+}
+
+// Czy wiersz z pliku ma te same dane co przedmiot w bazie
+function isSameItem(existingItem, item) {
+  let oldPrice = null
+  if (existingItem.purchase_price !== null) {
+    oldPrice = Number(existingItem.purchase_price)
+  }
+
+  return existingItem.manufacturer === item.manufacturer
+    && existingItem.model === item.model
+    && existingItem.purchase_date === item.purchase_date
+    && oldPrice === item.purchase_price
+    && existingItem.location_id === item.location_id
+    && Number(existingItem.status_id) === item.status_id
+    && existingItem.assigned_to === item.assigned_to
+}
+
+async function importItems(req, res) {
+  const rows = req.body?.items
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return res.status(400).json({ error: 'Brak pozycji do importu.' })
+  }
+  if (rows.length > maxImportRows) {
+    return res.status(400).json({ error: `Można zaimportować maksymalnie ${maxImportRows} pozycji naraz.` })
+  }
+
+  try {
+    // statusy, sale i użytkownicy - po jednym zapytaniu
+    const statuses = await ItemStatus.findAll({ attributes: ['id'] })
+    const locations = await Location.findAll({ attributes: ['id'] })
+    const users = await User.findAll({ attributes: ['id'] })
+    const statusIds = statuses.map((status) => status.id)
+    const locationIds = locations.map((location) => location.id)
+    const userIds = users.map((user) => user.id)
+
+    const items = []
+    for (const row of rows) {
+      items.push(rowToItem(row || {}))
+    }
+
+    // sprzęt z pliku, który już jest w bazie - jedno zapytanie
+    const numbers = items.map((item) => item.inventory_number)
+    const existingItems = await Item.findAll({ where: { inventory_number: numbers } })
+
+    const errors = []
+    const itemsToSave = []
+    const newNumbers = []
+    const usedNumbers = []
+    let added = 0
+    let updated = 0
+    let unchanged = 0
+
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index]
+      const error = checkImportedItem(item, rows[index] || {}, statusIds, locationIds, userIds)
+      if (error) {
+        errors.push({ index, error })
+        continue
+      }
+
+      // baza nie rozróżnia wielkości liter w numerze, więc porównujemy małymi literami
+      const numberKey = item.inventory_number.toLowerCase()
+      if (usedNumbers.includes(numberKey)) {
+        errors.push({ index, error: `Numer ${item.inventory_number} powtarza się w pliku.` })
+        continue
+      }
+      usedNumbers.push(numberKey)
+
+      const existingItem = existingItems.find((existing) => existing.inventory_number.toLowerCase() === numberKey)
+      if (!existingItem) {
+        newNumbers.push(numberKey)
+        itemsToSave.push(item)
+        added += 1
+      } else if (isSameItem(existingItem, item)) {
+        unchanged += 1
+      } else {
+        // przy aktualizacji zostawiamy numer w takiej postaci, jak jest w bazie
+        item.inventory_number = existingItem.inventory_number
+        itemsToSave.push(item)
+        updated += 1
+      }
+    }
+
+    if (itemsToSave.length > 0) {
+      // wszystko albo nic: jak coś się nie zapisze, baza wraca do stanu sprzed importu
+      await sequelize.transaction(async (transaction) => {
+        // jedno zapytanie: nowe numery są dodawane, istniejące aktualizowane
+        await Item.bulkCreate(itemsToSave, {
+          updateOnDuplicate: ['manufacturer', 'model', 'purchase_date', 'purchase_price', 'location_id', 'status_id', 'assigned_to'],
+          transaction,
+        })
+
+        // id zapisanych przedmiotów są potrzebne do logów
+        const savedNumbers = itemsToSave.map((item) => item.inventory_number)
+        const savedItems = await Item.findAll({
+          where: { inventory_number: savedNumbers },
+          attributes: ['id', 'inventory_number'],
+          transaction,
+        })
+
+        const logs = []
+        for (const savedItem of savedItems) {
+          if (newNumbers.includes(savedItem.inventory_number.toLowerCase())) {
+            logs.push({
+              user_id: req.user.id,
+              item_id: savedItem.id,
+              action_id: actions.create,
+              details: `Import CSV: dodano ${savedItem.inventory_number}`,
+            })
+          } else {
+            logs.push({
+              user_id: req.user.id,
+              item_id: savedItem.id,
+              action_id: actions.update,
+              details: `Import CSV: zaktualizowano ${savedItem.inventory_number}`,
+            })
+          }
+        }
+        // jedno zapytanie na wszystkie wpisy w logach
+        await AuditLog.bulkCreate(logs, { transaction })
+      })
+    }
+
+    res.status(200).json({ added, updated, unchanged, errors })
+  } catch (err) {
+    console.error('IMPORT ERROR:', err)
+    res.status(500).json({ error: 'Nie udało się zaimportować sprzętu. Nic nie zostało zapisane.' })
+  }
+}
+
 const notFound = json('Nie ma takiego przedmiotu', schema('Error'), { error: 'Przedmiot nie znaleziony.' })
 const duplicate = json('Numer już istnieje', schema('Error'), { error: 'Numer przedmiotu już istnieje.' })
 
@@ -417,8 +599,44 @@ moveItem.apiDoc = {
   },
 }
 
+importItems.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Import wielu przedmiotów naraz (CSV)',
+  description: `Dostęp: tylko admin. Wszystkie wiersze w jednym zapytaniu (maks. ${maxImportRows}). `
+    + 'Nowy numer inwentarzowy dodaje przedmiot, istniejący – aktualizuje go. Wiersze bez zmian są pomijane. '
+    + 'Błędne wiersze są zwracane w `errors` (index = pozycja w tablicy), a poprawne zapisują się w jednej transakcji.',
+  security: loggedIn,
+  requestBody: body({
+    type: 'object',
+    required: ['items'],
+    properties: { items: { type: 'array', maxItems: maxImportRows, items: schema('ItemInput') } },
+  }, {
+    items: [
+      { inventory_number: 'INV-2024-100', manufacturer: 'Dell', model: 'Latitude 5540', status_id: 1 },
+      { inventory_number: 'INV-2024-101', purchase_price: -5 },
+    ],
+  }),
+  responses: {
+    200: json('Wynik importu', {
+      type: 'object',
+      properties: {
+        added: { type: 'integer' },
+        updated: { type: 'integer' },
+        unchanged: { type: 'integer' },
+        errors: {
+          type: 'array',
+          items: { type: 'object', properties: { index: { type: 'integer' }, error: { type: 'string' } } },
+        },
+      },
+    }, { added: 1, updated: 0, unchanged: 0, errors: [{ index: 1, error: 'Cena zakupu nie może być ujemna.' }] }),
+    400: json('Pusta lub za długa lista', schema('Error'), { error: 'Brak pozycji do importu.' }),
+    ...errors(401, 403, 500),
+  },
+}
+
 export default [
   { path: '/items', module: { get: getItems, post: [requireAuth, onlyAdmin, createItem] } },
+  { path: '/items/import', module: { post: [requireAuth, onlyAdmin, importItems] } },
   { path: '/items/details', module: { get: getItemsWithDetails } },
   {
     path: '/items/{id}',

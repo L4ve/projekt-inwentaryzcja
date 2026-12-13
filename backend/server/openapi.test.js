@@ -36,6 +36,7 @@ test('dokumentacja API opisuje wszystkie trasy', async () => {
     'POST /auth/login',
     'POST /auth/logout',
     'POST /items',
+    'POST /items/import',
   ])
 })
 
