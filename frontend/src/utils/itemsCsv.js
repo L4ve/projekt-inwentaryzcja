@@ -83,6 +83,16 @@ function parseRecords(text, delimiter) {
   return records
 }
 
+function unescapeSpreadsheetValue(value) {
+  if (value.startsWith("''")) {
+    return value.slice(1)
+  }
+  if (/^'[=+\-@]/.test(value)) {
+    return value.slice(1)
+  }
+  return value
+}
+
 export function parseItemsCsv(text) {
   if (typeof text !== 'string' || text.trim() === '') {
     throw new Error('Plik CSV jest pusty.')
@@ -107,7 +117,10 @@ export function parseItemsCsv(text) {
       throw new Error(`Wiersz ${index + 2} zawiera więcej pól niż nagłówek.`)
     }
 
-    const values = Object.fromEntries(headers.map((header, column) => [header, (cells[column] ?? '').trim()]))
+    const values = Object.fromEntries(headers.map((header, column) => [
+      header,
+      unescapeSpreadsheetValue((cells[column] ?? '').trim()),
+    ]))
     return [{ line: index + 2, values }]
   })
 
@@ -128,21 +141,24 @@ function optionalId(value, column) {
   return Number(value)
 }
 
-export function itemFromCsvRow(values, { locationIds, userIds }) {
+export function itemFromCsvRow(values, { locationIds, userIds }, existingItem = null) {
+  const preserveExisting = existingItem !== null
   const inventoryNumber = values.inventory_number?.trim() ?? ''
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(inventoryNumber)) {
     throw new Error('Numer inwentarzowy jest wymagany i musi mieć prawidłowy format.')
   }
 
-  let purchasePrice = null
+  let purchasePrice = existingItem?.purchase_price ?? null
   if (values.purchase_price) {
     purchasePrice = Number(values.purchase_price.replace(',', '.'))
     if (!Number.isFinite(purchasePrice) || purchasePrice < 0) {
       throw new Error('Cena musi być nieujemną liczbą.')
     }
+  } else if (!preserveExisting) {
+    purchasePrice = null
   }
 
-  const purchaseDate = values.purchase_date || null
+  const purchaseDate = values.purchase_date || (preserveExisting ? existingItem.purchase_date ?? null : null)
   if (purchaseDate) {
     const parsedDate = new Date(`${purchaseDate}T00:00:00.000Z`)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(purchaseDate)
@@ -152,25 +168,31 @@ export function itemFromCsvRow(values, { locationIds, userIds }) {
     }
   }
 
-  const locationId = optionalId(values.location_id, 'location_id')
+  const existingLocationId = existingItem?.location_id ?? existingItem?.location?.id
+  const locationIdValue = values.location_id || (preserveExisting && existingLocationId != null ? String(existingLocationId) : '')
+  const locationId = optionalId(locationIdValue, 'location_id')
   if (locationId !== null && !locationIds.has(locationId)) {
     throw new Error(`Lokalizacja o ID ${locationId} nie istnieje.`)
   }
 
-  const assignedTo = optionalId(values.assigned_to, 'assigned_to')
+  const existingAssignedTo = existingItem?.assigned_to ?? existingItem?.assignedUser?.id
+  const assignedToValue = values.assigned_to || (preserveExisting && existingAssignedTo != null ? String(existingAssignedTo) : '')
+  const assignedTo = optionalId(assignedToValue, 'assigned_to')
   if (assignedTo !== null && !userIds.has(assignedTo)) {
     throw new Error(`Użytkownik o ID ${assignedTo} nie istnieje.`)
   }
 
-  const statusId = values.status_id ? optionalId(values.status_id, 'status_id') : 1
+  const existingStatusId = existingItem?.status_id ?? existingItem?.status?.id
+  const statusIdValue = values.status_id || (preserveExisting && existingStatusId != null ? String(existingStatusId) : '1')
+  const statusId = optionalId(statusIdValue, 'status_id')
   if (![1, 2, 3, 4, 5].includes(statusId)) {
     throw new Error(`Status o ID ${statusId} jest nieprawidłowy.`)
   }
 
   return {
     inventory_number: inventoryNumber,
-    manufacturer: values.manufacturer || null,
-    model: values.model || null,
+    manufacturer: values.manufacturer || (preserveExisting ? existingItem.manufacturer ?? null : null),
+    model: values.model || (preserveExisting ? existingItem.model ?? null : null),
     purchase_date: purchaseDate,
     purchase_price: purchasePrice,
     location_id: locationId,
@@ -180,7 +202,12 @@ export function itemFromCsvRow(values, { locationIds, userIds }) {
 }
 
 function escapeCsvValue(value) {
-  const text = value === null || value === undefined ? '' : String(value)
+  let text = value === null || value === undefined ? '' : String(value)
+  if (text.startsWith("'")) {
+    text = `'${text}`
+  } else if (/^[=+\-@]/.test(text)) {
+    text = `'${text}`
+  }
   return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

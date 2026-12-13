@@ -47,6 +47,47 @@ test('CSV import accepts Polish semicolon files and decimal commas', () => {
   }).purchase_price, 12.5)
 })
 
+test('CSV import preserves existing item values when fields are blank or absent', () => {
+  const [record] = parseItemsCsv('inventory_number;manufacturer;purchase_price\r\nINV-5;New manufacturer;\r\n')
+  const existingItem = {
+    inventory_number: 'INV-5',
+    manufacturer: 'Old manufacturer',
+    model: 'Existing model',
+    purchase_date: '2024-01-15',
+    purchase_price: 42.5,
+    location_id: 3,
+    status_id: 2,
+    assigned_to: 7,
+  }
+
+  assert.deepEqual(itemFromCsvRow(record.values, {
+    locationIds: new Set([3]),
+    userIds: new Set([7]),
+  }, existingItem), {
+    ...existingItem,
+    manufacturer: 'New manufacturer',
+  })
+})
+
+test('CSV export neutralizes formula values and round-trips the original text', () => {
+  const formulaValues = ['=1+1', '+1', '-1', '@SUM(A1:A2)']
+  const items = formulaValues.map((manufacturer, index) => ({
+    inventory_number: `INV-${index + 6}`,
+    manufacturer,
+    model: "'=literal",
+  }))
+
+  const csv = createItemsCsv(items)
+  const records = parseItemsCsv(csv)
+
+  formulaValues.forEach((value, index) => {
+    assert.ok(csv.includes(`;'${value};`))
+    assert.equal(records[index].values.manufacturer, value)
+    assert.equal(records[index].values.model, items[index].model)
+  })
+  assert.ok(csv.includes(";''=literal;"))
+})
+
 test('CSV import rejects missing headers, empty data, invalid dates and missing references', () => {
   assert.throws(() => parseItemsCsv('manufacturer,model\na,b'), /inventory_number/)
   assert.throws(() => parseItemsCsv('inventory_number\r\n'), /nie zawiera żadnych pozycji/)

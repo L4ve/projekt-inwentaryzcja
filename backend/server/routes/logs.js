@@ -1,10 +1,8 @@
-import { Router } from 'express'
 import { AuditAction, AuditLog, Item, User } from '../models/index.js'
 import { adminOrManager, requireAuth } from '../middleware/auth.js'
+import { errors, json, loggedIn, schema } from '../utils/docs.js'
 
-const router = Router()
-
-router.get('/', requireAuth, adminOrManager, async (req, res) => {
+async function getLogs(req, res) {
   try {
     const logs = await AuditLog.findAll({
       include: [
@@ -21,6 +19,19 @@ router.get('/', requireAuth, adminOrManager, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-export default router
+getLogs.apiDoc = {
+  tags: ['Logi'],
+  summary: 'Ostatnie 200 wpisów dziennika zdarzeń',
+  description: 'Dostęp: admin lub manager.',
+  security: loggedIn,
+  responses: {
+    200: json('Lista wpisów, od najnowszego', { type: 'array', items: schema('LogEntry') }),
+    ...errors(401, 403, 500),
+  },
+}
+
+export default [
+  { path: '/logs', module: { get: [requireAuth, adminOrManager, getLogs] } },
+]

@@ -1,6 +1,17 @@
 import { normalizeEmail } from './validation.js'
 
 const loginAttempts = new Map()
+const attemptWindowMs = 5 * 60 * 1000
+
+function removeExpiredAttempts() {
+  const now = Date.now()
+  for (const [clientKey, attempt] of loginAttempts) {
+    if (attempt.resetAt <= now) loginAttempts.delete(clientKey)
+  }
+}
+
+const cleanupTimer = setInterval(removeExpiredAttempts, 60 * 1000)
+cleanupTimer.unref()
 
 export function getClientKey(req) {
   return `${req.ip || req.socket.remoteAddress || 'unknown'}:${normalizeEmail(req.body?.email)}`
@@ -23,7 +34,7 @@ export function registerFailedAttempt(clientKey) {
   const now = Date.now()
 
   if (!attempt || attempt.resetAt <= now) {
-    loginAttempts.set(clientKey, { count: 1, resetAt: now + 5 * 60 * 1000 })
+    loginAttempts.set(clientKey, { count: 1, resetAt: now + attemptWindowMs })
     return
   }
 

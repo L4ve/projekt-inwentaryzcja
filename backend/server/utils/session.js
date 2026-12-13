@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { authCookieName, isProduction } from '../config.js'
 import { Session } from '../models/index.js'
 
-const cookieAttrs = isProduction ? 'SameSite=None; Secure' : 'SameSite=Lax'
+const cookieAttrs = isProduction ? 'SameSite=Lax; Secure' : 'SameSite=Lax'
 
 export function hashToken(token) {
   return createHash('sha256').update(token).digest('hex')

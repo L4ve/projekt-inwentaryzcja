@@ -1,9 +1,7 @@
-import { Router } from 'express'
 import { Location } from '../models/index.js'
+import { errors, json, schema } from '../utils/docs.js'
 
-const router = Router()
-
-router.get('/', async (req, res) => {
+async function getLocations(req, res) {
   try {
     const locations = await Location.findAll()
     res.json(locations)
@@ -11,6 +9,18 @@ router.get('/', async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-export default router
+getLocations.apiDoc = {
+  tags: ['Lokalizacje'],
+  summary: 'Lista lokalizacji (sal)',
+  description: 'Dostęp: bez logowania.',
+  responses: {
+    200: json('Lista lokalizacji', { type: 'array', items: schema('Location') }),
+    ...errors(500),
+  },
+}
+
+export default [
+  { path: '/locations', module: { get: getLocations } },
+]

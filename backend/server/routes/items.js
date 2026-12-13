@@ -1,25 +1,30 @@
-import { Router } from 'express'
 import { Item, ItemStatus, Location, User, UserRole } from '../models/index.js'
 import { adminOrManager, onlyAdmin, requireAuth } from '../middleware/auth.js'
 import { parsePositiveInteger, validateItem } from '../utils/validation.js'
 import { actions, saveLog } from '../utils/auditLog.js'
+import { body, errors, idParameter, json, loggedIn, schema } from '../utils/docs.js'
 
-const router = Router()
+const statusLabels = {
+  active: 'Aktywny',
+  in_repair: 'W naprawie',
+  in_storage: 'W magazynie',
+  retired: 'Wycofany',
+  lost: 'Zaginiony',
+}
 
-router.param('id', (req, res, next, id) => {
-  if (!/^[1-9]\d*$/.test(id)) {
+function checkItemId(req, res, next) {
+  if (!/^[1-9]\d*$/.test(req.params.id)) {
     return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
   }
   next()
-})
+}
 
 async function exists(Model, id) {
   const validId = parsePositiveInteger(id)
   return validId !== null && Boolean(await Model.findByPk(validId))
 }
 
-// UWAGA: '/details' musi być przed '/:id', inaczej "details" zostanie potraktowane jako id
-router.get('/details', async (req, res) => {
+async function getItemsWithDetails(req, res) {
   try {
     const items = await Item.findAll({
       include: [
@@ -39,9 +44,9 @@ router.get('/details', async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.get('/:id', async (req, res) => {
+async function getItem(req, res) {
   try {
     const item = await Item.findByPk(req.params.id)
     if (!item) {
@@ -53,9 +58,9 @@ router.get('/:id', async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.get('/', async (req, res) => {
+async function getItems(req, res) {
   try {
     const items = await Item.findAll()
     res.status(200).json(items)
@@ -63,9 +68,9 @@ router.get('/', async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.post('/', requireAuth, onlyAdmin, async (req, res) => {
+async function createItem(req, res) {
   try {
     const {
       inventory_number,
@@ -78,7 +83,20 @@ router.post('/', requireAuth, onlyAdmin, async (req, res) => {
       assigned_to = null,
     } = req.body
 
-    const validationError = validateItem({ inventory_number, purchase_price })
+    const normalizedInventoryNumber = typeof inventory_number === 'string'
+      ? inventory_number.trim()
+      : inventory_number
+    const normalizedPurchasePrice = typeof purchase_price === 'string' && purchase_price.trim() === ''
+      ? null
+      : purchase_price
+    const normalizedPurchaseDate = purchase_date === '' ? null : purchase_date
+    const validationError = validateItem({
+      inventory_number: normalizedInventoryNumber,
+      manufacturer,
+      model,
+      purchase_date: normalizedPurchaseDate,
+      purchase_price: normalizedPurchasePrice,
+    })
     if (validationError) {
       return res.status(400).json({ error: validationError })
     }
@@ -94,11 +112,11 @@ router.post('/', requireAuth, onlyAdmin, async (req, res) => {
     }
 
     const item = await Item.create({
-      inventory_number,
+      inventory_number: normalizedInventoryNumber,
       manufacturer,
       model,
-      purchase_date,
-      purchase_price,
+      purchase_date: normalizedPurchaseDate,
+      purchase_price: normalizedPurchasePrice === null ? null : Number(normalizedPurchasePrice),
       location_id,
       status_id,
       assigned_to,
@@ -120,35 +138,58 @@ router.post('/', requireAuth, onlyAdmin, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
+async function updateItem(req, res) {
   try {
     const item = await Item.findByPk(req.params.id)
     if (!item) {
       return res.status(404).json({ error: 'Przedmiot nie znaleziony.' })
     }
 
-    const oldStatusId = item.status_id
+    const inventoryNumberInput = req.body.inventory_number
+    const inventory_number = inventoryNumberInput === undefined
+      ? item.inventory_number
+      : typeof inventoryNumberInput === 'string'
+        ? inventoryNumberInput.trim()
+        : inventoryNumberInput
+    const manufacturer = req.body.manufacturer === undefined
+      ? item.manufacturer
+      : req.body.manufacturer || null
+    const model = req.body.model === undefined
+      ? item.model
+      : req.body.model || null
+    const purchase_date = req.body.purchase_date === undefined
+      ? item.purchase_date
+      : req.body.purchase_date || null
+    const purchasePriceInput = req.body.purchase_price === undefined
+      ? item.purchase_price
+      : req.body.purchase_price
+    const purchase_price = purchasePriceInput === null
+      || (typeof purchasePriceInput === 'string' && purchasePriceInput.trim() === '')
+      ? null
+      : Number(purchasePriceInput)
+    const location_id = req.body.location_id === undefined
+      ? item.location_id
+      : req.body.location_id === null || req.body.location_id === ''
+        ? null
+        : Number(req.body.location_id)
+    const status_id = req.body.status_id === undefined
+      ? Number(item.status_id)
+      : Number(req.body.status_id)
+    const assigned_to = req.body.assigned_to === undefined
+      ? item.assigned_to
+      : req.body.assigned_to === null || req.body.assigned_to === ''
+        ? null
+        : Number(req.body.assigned_to)
 
-    const inventory_number = typeof req.body.inventory_number === 'string'
-      ? req.body.inventory_number.trim()
-      : ''
-    const manufacturer = req.body.manufacturer || null
-    const model = req.body.model || null
-    const purchase_date = req.body.purchase_date || null
-    const purchase_price = req.body.purchase_price === null || req.body.purchase_price === ''
-      ? null
-      : Number(req.body.purchase_price)
-    const location_id = req.body.location_id === null || req.body.location_id === ''
-      ? null
-      : Number(req.body.location_id)
-    const status_id = Number(req.body.status_id)
-    const assigned_to = req.body.assigned_to === null || req.body.assigned_to === ''
-      ? null
-      : Number(req.body.assigned_to)
-
-    const validationError = validateItem({ inventory_number, purchase_price })
+    const validationError = validateItem({
+      inventory_number,
+      manufacturer,
+      model,
+      purchase_date,
+      purchase_price: purchasePriceInput,
+    })
     if (validationError || !Number.isInteger(status_id) || status_id <= 0) {
       return res.status(400).json({ error: validationError || 'Nieprawidłowe dane sprzętu.' })
     }
@@ -163,7 +204,7 @@ router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
       return res.status(400).json({ error: 'Wybrany status, lokalizacja lub użytkownik nie istnieje.' })
     }
 
-    await item.update({
+    const updatedValues = {
       inventory_number,
       manufacturer,
       model,
@@ -172,24 +213,42 @@ router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
       location_id,
       status_id,
       assigned_to,
-    })
+    }
 
-    if (oldStatusId !== status_id) {
-      const oldStatus = await ItemStatus.findByPk(oldStatusId)
+    const oldStatusId = Number(item.status_id)
+    const currentPrice = item.purchase_price
+    const purchasePriceChanged = currentPrice === null || currentPrice === undefined
+      ? purchase_price !== null
+      : purchase_price === null || Number(currentPrice) !== purchase_price
+    const changed = item.inventory_number !== inventory_number
+      || item.manufacturer !== manufacturer
+      || item.model !== model
+      || item.purchase_date !== purchase_date
+      || purchasePriceChanged
+      || item.location_id !== location_id
+      || Number(item.status_id) !== status_id
+      || item.assigned_to !== assigned_to
 
-      await saveLog(
-        req.user.id,
-        item.id,
-        actions.statusChange,
-        `Zmiana statusu ${inventory_number}: ${oldStatus?.name} -> ${status.name}`,
-      )
-    } else {
-      await saveLog(
-        req.user.id,
-        item.id,
-        actions.update,
-        `Edytowano ${inventory_number}`,
-      )
+    if (changed) {
+      await item.update(updatedValues)
+
+      if (oldStatusId !== status_id) {
+        const oldStatus = await ItemStatus.findByPk(oldStatusId)
+
+        await saveLog(
+          req.user.id,
+          item.id,
+          actions.statusChange,
+          `Zmiana statusu ${inventory_number}: ${statusLabels[oldStatus?.name] || oldStatus?.name} -> ${statusLabels[status.name] || status.name}`,
+        )
+      } else {
+        await saveLog(
+          req.user.id,
+          item.id,
+          actions.update,
+          `Edytowano ${inventory_number}`,
+        )
+      }
     }
 
     res.status(200).json({ message: 'Przedmiot zaktualizowany.', item })
@@ -200,9 +259,9 @@ router.patch('/:id', requireAuth, onlyAdmin, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.delete('/:id', requireAuth, onlyAdmin, async (req, res) => {
+async function deleteItem(req, res) {
   try {
     const item = await Item.findByPk(req.params.id)
     if (!item) {
@@ -224,9 +283,9 @@ router.delete('/:id', requireAuth, onlyAdmin, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-router.patch('/:id/location', requireAuth, adminOrManager, async (req, res) => {
+async function moveItem(req, res) {
   try {
     const item = await Item.findByPk(req.params.id)
     if (!item) {
@@ -252,6 +311,129 @@ router.patch('/:id/location', requireAuth, adminOrManager, async (req, res) => {
     console.error(err)
     res.status(500).json({ error: 'Błąd serwera.' })
   }
-})
+}
 
-export default router
+const notFound = json('Nie ma takiego przedmiotu', schema('Error'), { error: 'Przedmiot nie znaleziony.' })
+const duplicate = json('Numer już istnieje', schema('Error'), { error: 'Numer przedmiotu już istnieje.' })
+
+getItems.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Lista sprzętu (same pola tabeli)',
+  description: 'Dostęp: bez logowania.',
+  responses: {
+    200: json('Lista sprzętu', { type: 'array', items: schema('Item') }),
+    ...errors(500),
+  },
+}
+
+getItemsWithDetails.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Lista sprzętu ze statusem, lokalizacją i osobą',
+  description: 'Dostęp: bez logowania.',
+  responses: {
+    200: json('Lista sprzętu ze szczegółami', { type: 'array', items: schema('ItemDetails') }),
+    ...errors(500),
+  },
+}
+
+getItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Jeden przedmiot po id',
+  description: 'Dostęp: bez logowania.',
+  responses: {
+    200: json('Przedmiot', schema('Item')),
+    404: notFound,
+    ...errors(500),
+  },
+}
+
+createItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Dodanie przedmiotu',
+  description: 'Dostęp: tylko admin. Wymagany jest tylko numer inwentarzowy, status domyślnie 1 (active).',
+  security: loggedIn,
+  requestBody: body(schema('ItemInput')),
+  responses: {
+    201: json('Dodano przedmiot', schema('Item')),
+    400: json(
+      'Nieprawidłowe dane: numer inwentarzowy, producent i model mogą mieć maksymalnie 100 znaków, data musi być prawidłowa, cena musi mieścić się w zakresie 0–99 999 999,99, a wskazany status, lokalizacja i użytkownik muszą istnieć.',
+      schema('Error'),
+      { error: 'Cena zakupu musi być liczbą.' },
+    ),
+    409: duplicate,
+    ...errors(401, 403, 500),
+  },
+}
+
+updateItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Edycja przedmiotu',
+  description: 'Dostęp: tylko admin. Wysłane pola są aktualizowane, a pominięte pola pozostają bez zmian. Wartość null lub pusty ciąg czyści opcjonalne pola.',
+  security: loggedIn,
+  requestBody: body(schema('ItemPatch')),
+  responses: {
+    200: json('Zaktualizowano', {
+      type: 'object',
+      properties: { message: { type: 'string', example: 'Przedmiot zaktualizowany.' }, item: schema('Item') },
+    }),
+    404: notFound,
+    409: duplicate,
+    400: json(
+      'Nieprawidłowe dane: numer inwentarzowy, producent i model mogą mieć maksymalnie 100 znaków, data musi być prawidłowa, cena musi mieścić się w zakresie 0–99 999 999,99, a wskazany status, lokalizacja i użytkownik muszą istnieć.',
+      schema('Error'),
+      { error: 'Cena zakupu nie może być ujemna.' },
+    ),
+    ...errors(401, 403, 500),
+  },
+}
+
+deleteItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Usunięcie przedmiotu',
+  description: 'Dostęp: tylko admin.',
+  security: loggedIn,
+  responses: {
+    200: json('Usunięto', schema('Message'), { message: 'Przedmiot usunięty.' }),
+    404: notFound,
+    ...errors(401, 403, 500),
+  },
+}
+
+moveItem.apiDoc = {
+  tags: ['Sprzęt'],
+  summary: 'Przeniesienie przedmiotu do innej sali',
+  description: 'Dostęp: admin lub manager.',
+  security: loggedIn,
+  requestBody: body({
+    type: 'object',
+    required: ['location_id'],
+    properties: { location_id: { type: 'integer' } },
+  }, { location_id: 2 }),
+  responses: {
+    200: json('Przeniesiono', schema('Message'), { message: 'Przedmiot przeniesiony.' }),
+    400: json('Nie ma takiej lokalizacji', schema('Error'), { error: 'Wybrana lokalizacja nie istnieje.' }),
+    404: notFound,
+    ...errors(401, 403, 500),
+  },
+}
+
+export default [
+  { path: '/items', module: { get: getItems, post: [requireAuth, onlyAdmin, createItem] } },
+  { path: '/items/details', module: { get: getItemsWithDetails } },
+  {
+    path: '/items/{id}',
+    module: {
+      parameters: [idParameter],
+      get: [checkItemId, getItem],
+      patch: [checkItemId, requireAuth, onlyAdmin, updateItem],
+      delete: [checkItemId, requireAuth, onlyAdmin, deleteItem],
+    },
+  },
+  {
+    path: '/items/{id}/location',
+    module: {
+      parameters: [idParameter],
+      patch: [checkItemId, requireAuth, adminOrManager, moveItem],
+    },
+  },
+]

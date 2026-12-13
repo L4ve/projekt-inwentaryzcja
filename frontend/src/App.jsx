@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 import Sidebar from "./components/sidebar";
 import Login from "./components/Login";
@@ -8,19 +8,62 @@ import InventoryPage from "./pages/inventoryPage";
 import LogsPage from "./pages/logsPage";
 
 const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "" : "http://localhost:4000");
+const PAGES = ["equipment", "inventory", "logs", "access", "login"];
+
+function getPageFromHash() {
+  const page = window.location.hash.slice(1);
+  return PAGES.includes(page) ? page : "equipment";
+}
 
 function App() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("Wszystkie");
   const [assigned, setAssigned] = useState("Wszyscy");
   const [assignedUsers, setAssignedUsers] = useState([]);
-  const [activePage, setActivePage] = useState("equipment");
+  const [activePage, setActivePage] = useState(getPageFromHash);
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
+  const [logoutError, setLogoutError] = useState("");
   const [theme, setTheme] = useState(
     localStorage.getItem("theme") || "light"
   );
+
+  const goToPage = useCallback((page, replace = false) => {
+    setActivePage(page);
+    setMenuOpen(false);
+    const hash = `#${page}`;
+    if (window.location.hash !== hash) {
+      if (replace) {
+        window.history.replaceState(null, "", hash);
+      } else {
+        window.location.hash = page;
+      }
+    }
+  }, []);
+
+  const handleSessionExpired = useCallback(() => {
+    if (!user) return;
+    sessionStorage.removeItem("inventoryProgress");
+    setUser(null);
+    setAuthMessage("Sesja wygasła. Zaloguj się ponownie.");
+    goToPage("login", true);
+  }, [user, goToPage]);
+
+  useEffect(() => {
+    function syncPageFromHash() {
+      setActivePage(getPageFromHash());
+    }
+
+    window.addEventListener("hashchange", syncPageFromHash);
+    return () => window.removeEventListener("hashchange", syncPageFromHash);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("inventory:session-expired", handleSessionExpired);
+    return () => window.removeEventListener("inventory:session-expired", handleSessionExpired);
+  }, [handleSessionExpired]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -37,17 +80,30 @@ function App() {
   }, []);
 
   async function handleLogout() {
-    await fetch(`${API_URL}/api/auth/logout`, {
-      method: "POST",
-      credentials: "include",
-    });
+    let response;
+    try {
+      response = await fetch(`${API_URL}/api/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      setLogoutError("Nie udało się połączyć z serwerem. Spróbuj ponownie.");
+      return;
+    }
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      setLogoutError(
+        typeof data?.error === "string" ? data.error : "Nie udało się wylogować."
+      );
+      return;
+    }
+
+    setLogoutError("");
+    setAuthMessage("");
+    sessionStorage.removeItem("inventoryProgress");
     setUser(null);
     goToPage("equipment");
-  }
-
-  function goToPage(page) {
-    setActivePage(page);
-    setMenuOpen(false);
   }
 
   if (!authChecked) {
@@ -59,11 +115,17 @@ function App() {
 
   function handleLogin(loggedUser) {
     setUser(loggedUser);
-    setActivePage("equipment");
+    setAuthMessage("");
+    goToPage("equipment", true);
   }
 
   if (!user && activePage === "login") {
-    return <Login apiUrl={API_URL} onLogin={handleLogin} onBack={() => setActivePage("equipment")} />;
+    return (
+      <>
+        {authMessage && <div className="alert alert-warning m-3" role="alert">{authMessage}</div>}
+        <Login apiUrl={API_URL} onLogin={handleLogin} onBack={() => goToPage("equipment")} />
+      </>
+    );
   }
 
   return (
@@ -75,6 +137,20 @@ function App() {
         </div>
 
         <div className="topbar-actions d-flex align-items-center gap-3">
+          {user && (
+            <>
+              <div className="d-flex align-items-center gap-2" title={`Rola: ${role.toUpperCase()}`}>
+                <span className="avatar rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center">
+                  {role.charAt(0).toUpperCase()}
+                </span>
+                <div className="lh-sm d-none d-md-block">
+                  <div className="small text-secondary">Rola</div>
+                  <div className="small fw-semibold">{role.toUpperCase()}</div>
+                </div>
+              </div>
+              <div className="vr d-none d-md-block" />
+            </>
+          )}
 
           <button
             className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2"
@@ -90,24 +166,15 @@ function App() {
 
           {user ? (
             <>
-              <div className="d-flex align-items-center gap-2" title={`Rola: ${role.toUpperCase()}`}>
-                <span className="avatar rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center">
-                  {role.charAt(0).toUpperCase()}
-                </span>
-                <div className="lh-sm d-none d-md-block">
-                  <div className="small text-secondary">Rola</div>
-                  <div className="small fw-semibold">{role.toUpperCase()}</div>
-                </div>
-              </div>
-              <div className="vr d-none d-md-block" />
               <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={handleLogout} aria-label="Wyloguj">
                 <i className="bi bi-box-arrow-right" />
                 <span className="d-none d-sm-inline">Wyloguj</span>
               </button>
+              {logoutError && <span className="small text-danger" role="alert">{logoutError}</span>}
             </>
           ) : (
             <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={() => goToPage("login")} aria-label="Panel logowania">
-              <i className="bi bi-box-arrow-in-right d-sm-none" />
+              <i className="bi bi-box-arrow-in-right" />
               <span className="d-none d-sm-inline">Panel logowania</span>
             </button>
           )}
@@ -145,11 +212,11 @@ function App() {
           )}
 
           {activePage === "logs" && (
-            canSeeLogs ? <LogsPage apiUrl={API_URL} /> :<h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
+            canSeeLogs ? <LogsPage apiUrl={API_URL} onSessionExpired={handleSessionExpired} /> :<h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
           )}
 
           {activePage === "access" && (
-            role === "admin" ? <AccessPage apiUrl={API_URL} /> : <h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
+            role === "admin" ? <AccessPage apiUrl={API_URL} currentUserId={user.id} onSessionExpired={handleSessionExpired} /> : <h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
           )}
         </main>
       </div>
