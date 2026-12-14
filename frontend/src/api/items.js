@@ -81,7 +81,6 @@ export function createItem(item) {
   return send("POST", "/api/items", item);
 }
 
-// cały plik CSV w jednym zapytaniu
 export function importItems(items) {
   return send("POST", "/api/items/import", { items });
 }

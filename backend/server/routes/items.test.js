@@ -91,15 +91,13 @@ test('PATCH null and empty optional values clear existing values', async (t) => 
 
 const importItems = routes.find(({ path }) => path === '/items/import').module.post.at(-1)
 
-// import z podmienioną bazą: zapisuje, ile razy wywołano zapisy
 async function runImport(t, rows, existingItems = []) {
   const calls = { itemBulk: 0, logBulk: 0, savedItems: [], logs: [] }
   t.mock.method(ItemStatus, 'findAll', async () => [1, 2, 3, 4, 5].map((id) => ({ id })))
   t.mock.method(Location, 'findAll', async () => [{ id: 1 }, { id: 2 }])
   t.mock.method(User, 'findAll', async () => [{ id: 1 }])
   t.mock.method(Item, 'findAll', async ({ where }) => {
-    // przed zapisem import pyta o sprzęt, który już jest w bazie,
-    // a po zapisie o id zapisanych przedmiotów (do logów)
+    // pierwsze wywołanie: istniejący sprzęt, drugie (po zapisie): id do logów
     if (calls.itemBulk === 0) return existingItems
     return where.inventory_number.map((number, index) => ({ id: 100 + index, inventory_number: number }))
   })

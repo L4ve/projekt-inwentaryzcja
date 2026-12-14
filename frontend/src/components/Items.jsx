@@ -126,8 +126,12 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   useEffect(() => {
     loadItems()
     loadLocations()
-    loadUsers()
   }, [])
+
+  // rola przychodzi chwilę po starcie strony, więc użytkowników pobieramy po jej zmianie
+  useEffect(() => {
+    loadUsers()
+  }, [isAdmin])
 
   useEffect(() => {
     const usersById = new Map()
@@ -261,7 +265,6 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
       const rowsToSend = []
       const linesToSend = []
 
-      // najpierw sprawdzamy wiersze tutaj, a poprawne wysyłamy jednym zapytaniem
       for (const record of records) {
         try {
           const inventoryNumber = record.values.inventory_number?.trim() ?? ''
@@ -281,7 +284,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
         added = result.added
         updated = result.updated
         unchanged = result.unchanged
-        // serwer zwraca numer pozycji w wysłanej liście, a my pokazujemy numer wiersza w pliku
+        // serwer zwraca pozycję w wysłanej liście, a nie numer wiersza w pliku
         for (const rowError of result.errors) {
           errors.push(`Wiersz ${linesToSend[rowError.index]}: ${rowError.error}`)
         }

@@ -106,7 +106,8 @@ function App() {
     goToPage("equipment");
   }
 
-  if (!authChecked) {
+  // „Sprzęt” widzi też gość, więc nie czeka na sprawdzenie sesji
+  if (!authChecked && activePage !== "equipment") {
     return <div className="min-vh-100 d-flex align-items-center justify-content-center text-secondary">Sprawdzanie sesji...</div>;
   }
 
@@ -164,7 +165,7 @@ function App() {
             </span>
           </button>
 
-          {user ? (
+          {user && (
             <>
               <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={handleLogout} aria-label="Wyloguj">
                 <i className="bi bi-box-arrow-right" />
@@ -172,7 +173,9 @@ function App() {
               </button>
               {logoutError && <span className="small text-danger" role="alert">{logoutError}</span>}
             </>
-          ) : (
+          )}
+
+          {!user && authChecked && (
             <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={() => goToPage("login")} aria-label="Panel logowania">
               <i className="bi bi-box-arrow-in-right" />
               <span className="d-none d-sm-inline">Panel logowania</span>

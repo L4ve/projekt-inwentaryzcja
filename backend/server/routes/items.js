@@ -314,11 +314,8 @@ async function moveItem(req, res) {
   }
 }
 
-// Import CSV: cały plik przychodzi w jednym zapytaniu.
-// Do bazy idzie kilka zapytań, niezależnie od tego, ile wierszy ma plik.
 const maxImportRows = 1000
 
-// Zamienia wiersz z pliku na dane przedmiotu
 function rowToItem(row) {
   let inventoryNumber = ''
   if (typeof row.inventory_number === 'string') {
@@ -342,7 +339,6 @@ function rowToItem(row) {
   }
 }
 
-// Zwraca komunikat błędu albo null, gdy wiersz jest poprawny
 function checkImportedItem(item, row, statusIds, locationIds, userIds) {
   const validationError = validateItem({
     inventory_number: item.inventory_number,
@@ -366,7 +362,6 @@ function checkImportedItem(item, row, statusIds, locationIds, userIds) {
   return null
 }
 
-// Czy wiersz z pliku ma te same dane co przedmiot w bazie
 function isSameItem(existingItem, item) {
   let oldPrice = null
   if (existingItem.purchase_price !== null) {
@@ -392,7 +387,6 @@ async function importItems(req, res) {
   }
 
   try {
-    // statusy, sale i użytkownicy - po jednym zapytaniu
     const statuses = await ItemStatus.findAll({ attributes: ['id'] })
     const locations = await Location.findAll({ attributes: ['id'] })
     const users = await User.findAll({ attributes: ['id'] })
@@ -405,7 +399,6 @@ async function importItems(req, res) {
       items.push(rowToItem(row || {}))
     }
 
-    // sprzęt z pliku, który już jest w bazie - jedno zapytanie
     const numbers = items.map((item) => item.inventory_number)
     const existingItems = await Item.findAll({ where: { inventory_number: numbers } })
 
@@ -425,7 +418,7 @@ async function importItems(req, res) {
         continue
       }
 
-      // baza nie rozróżnia wielkości liter w numerze, więc porównujemy małymi literami
+      // baza nie rozróżnia wielkości liter w numerze
       const numberKey = item.inventory_number.toLowerCase()
       if (usedNumbers.includes(numberKey)) {
         errors.push({ index, error: `Numer ${item.inventory_number} powtarza się w pliku.` })
@@ -441,7 +434,6 @@ async function importItems(req, res) {
       } else if (isSameItem(existingItem, item)) {
         unchanged += 1
       } else {
-        // przy aktualizacji zostawiamy numer w takiej postaci, jak jest w bazie
         item.inventory_number = existingItem.inventory_number
         itemsToSave.push(item)
         updated += 1
@@ -449,15 +441,13 @@ async function importItems(req, res) {
     }
 
     if (itemsToSave.length > 0) {
-      // wszystko albo nic: jak coś się nie zapisze, baza wraca do stanu sprzed importu
       await sequelize.transaction(async (transaction) => {
-        // jedno zapytanie: nowe numery są dodawane, istniejące aktualizowane
+        // nowe numery są dodawane, istniejące aktualizowane
         await Item.bulkCreate(itemsToSave, {
           updateOnDuplicate: ['manufacturer', 'model', 'purchase_date', 'purchase_price', 'location_id', 'status_id', 'assigned_to'],
           transaction,
         })
 
-        // id zapisanych przedmiotów są potrzebne do logów
         const savedNumbers = itemsToSave.map((item) => item.inventory_number)
         const savedItems = await Item.findAll({
           where: { inventory_number: savedNumbers },
@@ -483,7 +473,6 @@ async function importItems(req, res) {
             })
           }
         }
-        // jedno zapytanie na wszystkie wpisy w logach
         await AuditLog.bulkCreate(logs, { transaction })
       })
     }
