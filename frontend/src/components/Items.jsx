@@ -304,6 +304,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
     onStatusFilterChange,
     assignedFilter,
     onAssignedFilterChange,
+    assignedUsers,
     sortBy,
     onSortChange: setSortBy,
   }
