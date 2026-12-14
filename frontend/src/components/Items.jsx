@@ -1,21 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteItem, getItemsWithDetails, getLocations, getUsers, importItems, moveItem } from '../api/items'
+import { deleteItem, getItemsWithDetails, getLocations, getStatuses, getUsers, importItems, moveItem } from '../api/items'
 import { createItemsCsv, itemFromCsvRow, parseItemsCsv } from '../utils/itemsCsv'
+import { getStatusDisplay } from '../utils/statuses'
 import ItemForm from './ItemForm'
 import Scanner from './Scanner'
 import Label from './Label'
 
 const csvHelp = 'Import dodaje nowe pozycje i aktualizuje istniejące według numeru inwentarzowego. '
   + 'Puste pola pozostawiają istniejące dane bez zmian. Wymagana kolumna inventory_number; opcjonalnie manufacturer, model, '
-  + 'purchase_date (RRRR-MM-DD), purchase_price, location_id, status_id (1–5), assigned_to. ID znajdziesz w eksporcie.'
-
-const statusLabels = {
-  active: { label: 'Aktywny', variant: 'active' },
-  in_repair: { label: 'W naprawie', variant: 'repair' },
-  in_storage: { label: 'W magazynie', variant: 'archive' },
-  retired: { label: 'Wycofany', variant: 'archive' },
-  lost: { label: 'Zaginiony', variant: 'damaged' },
-}
+  + 'purchase_date (RRRR-MM-DD), purchase_price, location_id, status_id, assigned_to. ID znajdziesz w eksporcie.'
 
 function LocationSelect({ item, locations, onMove }) {
   let currentLocation = ''
@@ -37,7 +30,7 @@ function LocationSelect({ item, locations, onMove }) {
   )
 }
 
-function Toolbar({ search, onSearchChange, statusFilter, onStatusFilterChange, assignedFilter, onAssignedFilterChange, assignedUsers, sortBy, onSortChange, onScan, children }) {
+function Toolbar({ search, onSearchChange, statuses, statusFilter, onStatusFilterChange, showAssignedFilter, assignedFilter, onAssignedFilterChange, assignedUsers, sortBy, onSortChange, onScan, children }) {
   return (
     <div className="toolbar d-flex flex-wrap gap-2 mb-3">
       <div className="search position-relative">
@@ -51,19 +44,17 @@ function Toolbar({ search, onSearchChange, statusFilter, onStatusFilterChange, a
       </div>
       <select className="form-select fw-medium" aria-label="Status" value={statusFilter} onChange={(e) => onStatusFilterChange(e.target.value)}>
         <option value="Wszystkie">Status: Wszystkie</option>
-        <option value="active">Status: Aktywny</option>
-        <option value="in_repair">Status: W naprawie</option>
-        <option value="in_storage">Status: W magazynie</option>
-        <option value="retired">Status: Wycofany</option>
-        <option value="lost">Status: Zaginiony</option>
+        {statuses.map(({ id, name }) => <option key={id} value={id}>Status: {getStatusDisplay(name).label}</option>)}
       </select>
-      <select className="form-select fw-medium" aria-label="Przypisany" value={assignedFilter} onChange={(e) => onAssignedFilterChange(e.target.value)}>
-        <option value="Wszyscy">Przypisany: Wszyscy</option>
-        <option value="Nikt">Przypisany: Nikt</option>
-        {assignedUsers.map((user) => (
-          <option key={user.id} value={user.id}>Przypisany: {user.email}</option>
-        ))}
-      </select>
+      {showAssignedFilter && (
+        <select className="form-select fw-medium" aria-label="Przypisany" value={assignedFilter} onChange={(e) => onAssignedFilterChange(e.target.value)}>
+          <option value="Wszyscy">Przypisany: Wszyscy</option>
+          <option value="Nikt">Przypisany: Nikt</option>
+          {assignedUsers.map((user) => (
+            <option key={user.id} value={user.id}>Przypisany: {user.email}</option>
+          ))}
+        </select>
+      )}
       <select className="form-select fw-medium sort-select" aria-label="Sortowanie" value={sortBy} onChange={(event) => onSortChange(event.target.value)}>
         <option value="inventory_number">Sortuj: numer inwentarzowy</option>
         <option value="manufacturer">Sortuj: producent</option>
@@ -77,6 +68,8 @@ function Toolbar({ search, onSearchChange, statusFilter, onStatusFilterChange, a
 function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChange, assignedFilter, onAssignedFilterChange }) {
   const [items, setItems] = useState([])
   const [locations, setLocations] = useState([])
+  const [statuses, setStatuses] = useState([])
+  const [statusesError, setStatusesError] = useState('')
   const [users, setUsers] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -94,6 +87,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
 
   const canMove = role === 'manager'
   const isAdmin = role === 'admin'
+  const showAssignedFilter = Boolean(role)
   const usersById = new Map()
   for (const item of items) {
     const user = item.assignedUser
@@ -122,6 +116,14 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
     }
   }
 
+  async function loadStatuses() {
+    try {
+      setStatuses(await getStatuses())
+    } catch (error) {
+      setStatusesError(error.message)
+    }
+  }
+
   async function loadUsers() {
     if (!isAdmin) return
     try {
@@ -134,6 +136,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   useEffect(() => {
     loadItems()
     loadLocations()
+    loadStatuses()
   }, [])
 
   // rola przychodzi chwilę po starcie strony, więc użytkowników pobieramy po jej zmianie
@@ -300,8 +303,10 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   const toolbarProps = {
     search,
     onSearchChange,
+    statuses,
     statusFilter,
     onStatusFilterChange,
+    showAssignedFilter,
     assignedFilter,
     onAssignedFilterChange,
     assignedUsers,
@@ -357,6 +362,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
               item={editingItem}
               scannedNumber={scannedNumber}
               locations={locations}
+              statuses={statuses}
               users={users}
               onSaved={handleSaved}
               onCancel={closeForm}
@@ -383,8 +389,8 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
       item.assignedUser?.email,
     ].filter(Boolean).join(" ").toLowerCase()
     const matchesSearch = !normalizedSearch || searchableText.includes(normalizedSearch)
-    const matchesStatus = statusFilter === "Wszystkie" || item.status?.name === statusFilter
-    const matchesAssigned = assignedFilter === "Wszyscy"
+    const matchesStatus = statusFilter === "Wszystkie" || String(item.status?.id) === statusFilter
+    const matchesAssigned = !showAssignedFilter || assignedFilter === "Wszyscy"
       || (assignedFilter === "Nikt" && !item.assignedUser)
       || String(item.assignedUser?.id) === assignedFilter
     return matchesSearch && matchesStatus && matchesAssigned
@@ -456,6 +462,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
         </div>
       )}
       {form}
+      {statusesError && <p className="text-danger mb-3" role="alert">Nie udało się pobrać statusów: {statusesError}</p>}
       {showScanner && <Scanner onScan={handleScan} onClose={() => setShowScanner(false)} />}
       {labelItem && <Label item={labelItem} onClose={() => setLabelItem(null)} />}
       <div className="card items-card overflow-hidden">
@@ -466,7 +473,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
                 <th>Nr inwentarzowy</th>
                 <th>Producent i model</th>
                 <th>Lokalizacja</th>
-                <th>Przypisany do</th>
+                {showAssignedFilter && <th>Przypisany do</th>}
                 <th>Status</th>
                 {moveHeader}
                 {isAdmin && <th>Akcje</th>}
@@ -474,7 +481,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
             </thead>
             <tbody>
               {sortedItems.map((item) => {
-                const status = statusLabels[item.status?.name] ?? { label: item.status?.name ?? 'Nieznany', variant: 'archive',}
+                const status = getStatusDisplay(item.status?.name)
 
                 let moveCell = null
                 if (canMove) {
@@ -494,7 +501,7 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
                     <td data-label="Lokalizacja">
                       {item.location ? `${item.location.building}, ${item.location.room}` : <span className="text-secondary">—</span>}
                     </td>
-                    <td data-label="Przypisany do">{item.assignedUser?.email || <span className="text-secondary">—</span>}</td>
+                    {showAssignedFilter && <td data-label="Przypisany do">{item.assignedUser?.email || <span className="text-secondary">—</span>}</td>}
                     <td data-label="Status">
                       <span className="d-inline-flex align-items-center gap-2 fw-medium">
                         <span className={`status-dot rounded-circle ${status.variant}`} />

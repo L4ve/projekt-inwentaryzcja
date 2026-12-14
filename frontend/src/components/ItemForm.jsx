@@ -1,26 +1,21 @@
 import { useState } from "react";
 import { createItem, updateItem } from "../api/items";
 import { validateItem } from "../utils/itemValidation";
+import { getStatusDisplay } from "../utils/statuses";
 
-const statuses = [
-  ["1", "Aktywny"],
-  ["2", "W naprawie"],
-  ["3", "W magazynie"],
-  ["4", "Wycofany"],
-  ["5", "Zaginiony"],
-];
-
-function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) {
+function ItemForm({ item, scannedNumber, locations, statuses, users, onSaved, onCancel }) {
   const [inventoryNumber, setInventoryNumber] = useState(item?.inventory_number || scannedNumber || "");
   const [manufacturer, setManufacturer] = useState(item?.manufacturer || "");
   const [model, setModel] = useState(item?.model || "");
   const [purchaseDate, setPurchaseDate] = useState(item?.purchase_date || "");
   const [purchasePrice, setPurchasePrice] = useState(item?.purchase_price?.toString() || "");
   const [locationId, setLocationId] = useState(item?.location_id?.toString() || "");
-  const [statusId, setStatusId] = useState(item?.status_id?.toString() || item?.status?.id?.toString() || "1");
+  const [statusId, setStatusId] = useState(item?.status_id?.toString() || item?.status?.id?.toString() || "");
   const [assignedTo, setAssignedTo] = useState(item?.assigned_to?.toString() || item?.assignedUser?.id?.toString() || "");
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const defaultStatus = statuses.find(({ name }) => name === "active") || statuses[0];
+  const selectedStatusId = statusId || (defaultStatus ? String(defaultStatus.id) : "");
 
   function changeInventoryNumber(event) {
     setInventoryNumber(event.target.value);
@@ -46,7 +41,7 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
       purchase_date: purchaseDate || null,
       purchase_price: purchasePrice === "" ? null : Number(purchasePrice),
       location_id: locationId === "" ? null : Number(locationId),
-      status_id: Number(statusId),
+      status_id: Number(selectedStatusId),
       assigned_to: assignedTo === "" ? null : Number(assignedTo),
     };
 
@@ -88,8 +83,8 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
           <option value="">Bez lokalizacji</option>
           {locations.map((location) => <option key={location.id} value={location.id}>{location.building}, {location.room}</option>)}
         </select></label>
-        <label className="col-sm-6 form-label small fw-medium mb-0">Status<select className="form-select mt-1" value={statusId} onChange={(event) => setStatusId(event.target.value)}>
-          {statuses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        <label className="col-sm-6 form-label small fw-medium mb-0">Status<select className="form-select mt-1" value={selectedStatusId} onChange={(event) => setStatusId(event.target.value)} disabled={statuses.length === 0}>
+          {statuses.map(({ id, name }) => <option key={id} value={id}>{getStatusDisplay(name).label}</option>)}
         </select></label>
         <label className="col-sm-6 form-label small fw-medium mb-0">Przypisany do<select className="form-select mt-1" value={assignedTo} onChange={(event) => setAssignedTo(event.target.value)}>
           <option value="">Nikt</option>
@@ -99,7 +94,7 @@ function ItemForm({ item, scannedNumber, locations, users, onSaved, onCancel }) 
       </div>
       <div className="modal-footer">
         <button className="btn btn-outline-secondary" type="button" onClick={onCancel}>Anuluj</button>
-        <button className="btn btn-primary" type="submit" disabled={isSaving}>{isSaving ? "Zapisywanie..." : item ? "Zapisz zmiany" : "Zapisz"}</button>
+        <button className="btn btn-primary" type="submit" disabled={isSaving || statuses.length === 0}>{isSaving ? "Zapisywanie..." : item ? "Zapisz zmiany" : "Zapisz"}</button>
       </div>
     </form>
   );

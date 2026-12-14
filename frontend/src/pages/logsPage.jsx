@@ -5,6 +5,7 @@ const actionNames = {
   create: "Dodanie",
   update: "Edycja",
   delete: "Usunięcie",
+  move: "Przeniesienie",
   status_change: "Zmiana statusu",
 };
 

@@ -11,6 +11,12 @@ Prosta aplikacja do ewidencji sprzętu.
 
 https://inwentaryzacja-frontend.up.railway.app
 
+Po dodaniu akcji przeniesienia do istniejącej bazy Railway wykonaj:
+
+```sql
+INSERT INTO audit_action (id, name) VALUES (8, 'move');
+```
+
 ## Uruchomienie krok po kroku
 
 Instrukcja jest dla Windows. Wykonaj kroki po kolei i wybierz jeden wariant bazy danych:

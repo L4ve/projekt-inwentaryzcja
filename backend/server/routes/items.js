@@ -1,9 +1,11 @@
 import { sequelize } from '../db.js'
-import { AuditLog, Item, ItemStatus, Location, User, UserRole } from '../models/index.js'
+import { authCookieName } from '../config.js'
+import { AuditLog, Item, ItemStatus, Location, Session, User, UserRole } from '../models/index.js'
 import { adminOrManager, onlyAdmin, requireAuth } from '../middleware/auth.js'
 import { parsePositiveInteger, validateItem } from '../utils/validation.js'
 import { actions, saveLog } from '../utils/auditLog.js'
 import { body, errors, idParameter, json, loggedIn, schema } from '../utils/docs.js'
+import { getCookie, hashToken } from '../utils/session.js'
 
 const statusLabels = {
   active: 'Aktywny',
@@ -25,8 +27,22 @@ async function exists(Model, id) {
   return validId !== null && Boolean(await Model.findByPk(validId))
 }
 
+async function hasAuthenticatedUser(req) {
+  const sessionToken = getCookie(req, authCookieName)
+  if (!sessionToken) return false
+
+  const session = await Session.findOne({ where: { token_hash: hashToken(sessionToken) } })
+  if (!session || session.expires_at <= new Date()) return false
+
+  const user = await User.findByPk(session.user_id, {
+    include: { model: UserRole, as: 'UserRole' },
+  })
+  return user?.UserRole?.role === 'admin' || user?.UserRole?.role === 'manager'
+}
+
 async function getItemsWithDetails(req, res) {
   try {
+    const showAssignedUserDetails = await hasAuthenticatedUser(req)
     const items = await Item.findAll({
       include: [
         { model: ItemStatus, as: 'status', attributes: ['id', 'name'] },
@@ -34,8 +50,10 @@ async function getItemsWithDetails(req, res) {
         {
           model: User,
           as: 'assignedUser',
-          attributes: ['id', 'email', 'role_id'],
-          include: { model: UserRole, as: 'UserRole', attributes: ['role'] },
+          attributes: showAssignedUserDetails ? ['id', 'email', 'role_id'] : ['id'],
+          ...(showAssignedUserDetails && {
+            include: { model: UserRole, as: 'UserRole', attributes: ['role'] },
+          }),
         },
       ],
     })
@@ -75,8 +93,8 @@ async function createItem(req, res) {
   try {
     const {
       inventory_number,
-      manufacturer = null,
-      model = null,
+      manufacturer: manufacturerInput = null,
+      model: modelInput = null,
       purchase_date = null,
       purchase_price = null,
       location_id = null,
@@ -87,6 +105,12 @@ async function createItem(req, res) {
     const normalizedInventoryNumber = typeof inventory_number === 'string'
       ? inventory_number.trim()
       : inventory_number
+    const manufacturer = typeof manufacturerInput === 'string' && manufacturerInput.trim() === ''
+      ? null
+      : manufacturerInput
+    const model = typeof modelInput === 'string' && modelInput.trim() === ''
+      ? null
+      : modelInput
     const normalizedPurchasePrice = typeof purchase_price === 'string' && purchase_price.trim() === ''
       ? null
       : purchase_price
@@ -217,6 +241,7 @@ async function updateItem(req, res) {
     }
 
     const oldStatusId = Number(item.status_id)
+    const oldInventoryNumber = item.inventory_number
     const currentPrice = item.purchase_price
     const purchasePriceChanged = currentPrice === null || currentPrice === undefined
       ? purchase_price !== null
@@ -226,11 +251,26 @@ async function updateItem(req, res) {
       || item.model !== model
       || item.purchase_date !== purchase_date
       || purchasePriceChanged
-      || item.location_id !== location_id
+      || (item.location_id == null ? null : Number(item.location_id)) !== location_id
       || Number(item.status_id) !== status_id
-      || item.assigned_to !== assigned_to
+      || (item.assigned_to == null ? null : Number(item.assigned_to)) !== assigned_to
 
     if (changed) {
+      const fieldChanges = []
+      if (oldInventoryNumber !== inventory_number) {
+        fieldChanges.push(['numer inwentarzowy', oldInventoryNumber, inventory_number])
+      }
+      if (item.manufacturer !== manufacturer) fieldChanges.push(['producent', item.manufacturer, manufacturer])
+      if (item.model !== model) fieldChanges.push(['model', item.model, model])
+      if (item.purchase_date !== purchase_date) fieldChanges.push(['data zakupu', item.purchase_date, purchase_date])
+      if (purchasePriceChanged) fieldChanges.push(['cena zakupu', currentPrice, purchase_price])
+      if ((item.location_id == null ? null : Number(item.location_id)) !== location_id) {
+        fieldChanges.push(['lokalizacja ID', item.location_id, location_id])
+      }
+      if ((item.assigned_to == null ? null : Number(item.assigned_to)) !== assigned_to) {
+        fieldChanges.push(['przypisany użytkownik ID', item.assigned_to, assigned_to])
+      }
+
       await item.update(updatedValues)
 
       if (oldStatusId !== status_id) {
@@ -240,14 +280,19 @@ async function updateItem(req, res) {
           req.user.id,
           item.id,
           actions.statusChange,
-          `Zmiana statusu ${inventory_number}: ${statusLabels[oldStatus?.name] || oldStatus?.name} -> ${statusLabels[status.name] || status.name}`,
+          `Zmiana statusu ${oldInventoryNumber}: ${statusLabels[oldStatus?.name] || oldStatus?.name} -> ${statusLabels[status.name] || status.name}`,
         )
-      } else {
+      }
+
+      if (fieldChanges.length > 0) {
+        const changeDetails = fieldChanges
+          .map(([label, oldValue, newValue]) => `${label} ${oldValue ?? '—'} -> ${newValue ?? '—'}`)
+          .join('; ')
         await saveLog(
           req.user.id,
           item.id,
           actions.update,
-          `Edytowano ${inventory_number}`,
+          `Edytowano ${oldInventoryNumber}: ${changeDetails}`,
         )
       }
     }
@@ -299,11 +344,15 @@ async function moveItem(req, res) {
       return res.status(400).json({ error: 'Wybrana lokalizacja nie istnieje.' })
     }
 
+    if (Number(item.location_id) === location.id) {
+      return res.json({ message: 'Przedmiot już znajduje się w tej lokalizacji.' })
+    }
+
     await item.update({ location_id: location.id })
     await saveLog(
       req.user.id,
       item.id,
-      actions.update,
+      actions.move,
       `Przeniesiono ${item.inventory_number} do ${location.building}, ${location.room}`,
     )
 
@@ -500,7 +549,7 @@ getItems.apiDoc = {
 getItemsWithDetails.apiDoc = {
   tags: ['Sprzęt'],
   summary: 'Lista sprzętu ze statusem, lokalizacją i osobą',
-  description: 'Dostęp: bez logowania.',
+  description: 'Dostęp: bez logowania. Gość otrzymuje przy assignedUser tylko id; zalogowany admin lub manager otrzymuje także email, role_id i UserRole.role.',
   responses: {
     200: json('Lista sprzętu ze szczegółami', { type: 'array', items: schema('ItemDetails') }),
     ...errors(500),

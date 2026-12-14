@@ -8,6 +8,10 @@ export async function getLocations() {
   return request("GET", "/api/locations");
 }
 
+export async function getStatuses() {
+  return request("GET", "/api/statuses");
+}
+
 export async function getUsers() {
   return request("GET", "/api/admin/users");
 }

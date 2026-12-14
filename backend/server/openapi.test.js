@@ -27,6 +27,7 @@ test('dokumentacja API opisuje wszystkie trasy', async () => {
     'GET /locations',
     'GET /logs',
     'GET /status',
+    'GET /statuses',
     'PATCH /admin/password',
     'PATCH /admin/users/{id}',
     'PATCH /admin/users/{id}/password',

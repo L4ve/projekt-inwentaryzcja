@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AuditLog, Item, ItemStatus, Location, User } from '../models/index.js'
+import { AuditLog, Item, ItemStatus, Location, Session, User } from '../models/index.js'
 import { sequelize } from '../db.js'
 import routes from './items.js'
+import { actions } from '../utils/auditLog.js'
 
 const updateItem = routes.find(({ path }) => path === '/items/{id}').module.patch.at(-1)
+const createItem = routes.find(({ path }) => path === '/items').module.post.at(-1)
+const moveItem = routes.find(({ path }) => path === '/items/{id}/location').module.patch.at(-1)
+const getItemsWithDetails = routes.find(({ path }) => path === '/items/details').module.get
 
 async function patchItem(t, item, body) {
+  const logs = []
   t.mock.method(Item, 'findByPk', async () => item)
-  t.mock.method(ItemStatus, 'findByPk', async (id) => ({ id, name: 'active' }))
+  t.mock.method(ItemStatus, 'findByPk', async (id) => ({ id, name: id === 2 ? 'in_repair' : 'active' }))
   t.mock.method(Location, 'findByPk', async (id) => ({ id }))
   t.mock.method(User, 'findByPk', async (id) => ({ id }))
-  t.mock.method(AuditLog, 'create', async () => {})
+  t.mock.method(AuditLog, 'create', async (log) => logs.push(log))
 
   let statusCode
   let responseBody
@@ -27,6 +32,23 @@ async function patchItem(t, item, body) {
   }
 
   await updateItem({ params: { id: '1' }, body, user: { id: 1 } }, response)
+  return { statusCode, responseBody, logs }
+}
+
+async function runHandler(handler, req) {
+  let statusCode
+  let responseBody
+  const response = {
+    status(code) {
+      statusCode = code
+      return this
+    },
+    json(body) {
+      responseBody = body
+      return this
+    },
+  }
+  await handler(req, response)
   return { statusCode, responseBody }
 }
 
@@ -87,6 +109,105 @@ test('PATCH null and empty optional values clear existing values', async (t) => 
   assert.equal(item.assigned_to, null)
   assert.equal(item.inventory_number, 'INV-001')
   assert.equal(item.status_id, 1)
+})
+
+test('PATCH logs status and other field changes, including the old inventory number', async (t) => {
+  const item = createItemStub()
+  const { logs } = await patchItem(t, item, {
+    inventory_number: 'INV-002',
+    location_id: 4,
+    status_id: 2,
+  })
+
+  assert.deepEqual(logs.map(({ action_id }) => action_id), [actions.statusChange, actions.update])
+  assert.match(logs[0].details, /INV-001/)
+  assert.match(logs[1].details, /numer inwentarzowy INV-001 -> INV-002/)
+  assert.match(logs[1].details, /lokalizacja ID 2 -> 4/)
+})
+
+test('POST normalizes blank manufacturer and model to null', async (t) => {
+  let savedItem
+  t.mock.method(ItemStatus, 'findByPk', async (id) => ({ id }))
+  t.mock.method(Location, 'findByPk', async (id) => ({ id }))
+  t.mock.method(User, 'findByPk', async (id) => ({ id }))
+  t.mock.method(Item, 'create', async (values) => {
+    savedItem = { id: 12, ...values }
+    return savedItem
+  })
+  t.mock.method(AuditLog, 'create', async () => {})
+
+  const result = await runHandler(createItem, {
+    body: { inventory_number: 'INV-NEW', manufacturer: '', model: '   ' },
+    user: { id: 1 },
+  })
+
+  assert.equal(result.statusCode, 201)
+  assert.equal(savedItem.manufacturer, null)
+  assert.equal(savedItem.model, null)
+})
+
+test('move skips updates and audit entries when location is unchanged', async (t) => {
+  const item = createItemStub({ location_id: 2 })
+  let updateCount = 0
+  item.update = async () => { updateCount += 1 }
+  let logCount = 0
+  t.mock.method(Item, 'findByPk', async () => item)
+  t.mock.method(Location, 'findByPk', async (id) => ({ id, building: 'Budynek A', room: '203' }))
+  t.mock.method(AuditLog, 'create', async () => { logCount += 1 })
+
+  await runHandler(moveItem, { params: { id: '1' }, body: { location_id: 2 }, user: { id: 1 } })
+
+  assert.equal(updateCount, 0)
+  assert.equal(logCount, 0)
+})
+
+test('move writes the dedicated move action', async (t) => {
+  const item = createItemStub({ location_id: 2 })
+  const logs = []
+  item.update = async (values) => Object.assign(item, values)
+  t.mock.method(Item, 'findByPk', async () => item)
+  t.mock.method(Location, 'findByPk', async (id) => ({ id, building: 'Budynek B', room: '101' }))
+  t.mock.method(AuditLog, 'create', async (log) => logs.push(log))
+
+  const result = await runHandler(moveItem, { params: { id: '1' }, body: { location_id: 3 }, user: { id: 1 } })
+
+  assert.equal(result.responseBody.message, 'Przedmiot przeniesiony.')
+  assert.equal(logs.length, 1)
+  assert.equal(logs[0].action_id, actions.move)
+})
+
+test('public item details only request the assigned user id', async (t) => {
+  let query
+  t.mock.method(Item, 'findAll', async (options) => {
+    query = options
+    return []
+  })
+
+  const result = await runHandler(getItemsWithDetails, { headers: {} })
+  const assignedUser = query.include.find(({ as }) => as === 'assignedUser')
+
+  assert.equal(result.statusCode, 200)
+  assert.deepEqual(assignedUser.attributes, ['id'])
+  assert.equal(assignedUser.include, undefined)
+})
+
+test('authenticated item details include assigned user email and role', async (t) => {
+  let query
+  t.mock.method(Session, 'findOne', async () => ({ user_id: 1, expires_at: new Date(Date.now() + 60_000) }))
+  t.mock.method(User, 'findByPk', async () => ({ UserRole: { role: 'manager' } }))
+  t.mock.method(Item, 'findAll', async (options) => {
+    query = options
+    return []
+  })
+
+  const result = await runHandler(getItemsWithDetails, {
+    headers: { cookie: 'inventory_session=valid-token' },
+  })
+  const assignedUser = query.include.find(({ as }) => as === 'assignedUser')
+
+  assert.equal(result.statusCode, 200)
+  assert.deepEqual(assignedUser.attributes, ['id', 'email', 'role_id'])
+  assert.equal(assignedUser.include.as, 'UserRole')
 })
 
 const importItems = routes.find(({ path }) => path === '/items/import').module.post.at(-1)
