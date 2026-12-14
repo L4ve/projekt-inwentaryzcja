@@ -19,7 +19,6 @@ function App() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("Wszystkie");
   const [assigned, setAssigned] = useState("Wszyscy");
-  const [assignedUsers, setAssignedUsers] = useState([]);
   const [activePage, setActivePage] = useState(getPageFromHash);
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -205,8 +204,6 @@ function App() {
               onStatusFilterChange={setStatus}
               assignedFilter={assigned}
               onAssignedFilterChange={setAssigned}
-              assignedUsers={assignedUsers}
-              onAssignedUsersChange={setAssignedUsers}
             />
           )}
 

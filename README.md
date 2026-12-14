@@ -244,28 +244,12 @@ Odczyt listy sprzętu jest publiczny i nie wymaga logowania. Logowanie (po adres
 
 | Rola | `id` roli | Uprawnienia |
 | --- | --- | --- |
-| `manager` (moderator) | `2` | Podgląd listy sprzętu oraz przenoszenie sprzętu (zmiana lokalizacji) |
+| `manager` | `2` | Podgląd listy sprzętu oraz przenoszenie sprzętu (zmiana lokalizacji) |
 | `admin` | `1` | Wszystko: przenoszenie, dodawanie, edycja i usuwanie sprzętu oraz zarządzanie kontami i rolami |
 
-W aplikacji moderator przenosi sprzęt listą w kolumnie „Przenieś do”, a admin zmienia lokalizację w formularzu edycji. Admin dodaje sprzęt przyciskiem „Dodaj sprzęt”, edytuje go przyciskiem „Edytuj” i usuwa przyciskiem „Usuń” w tabeli (po potwierdzeniu), a konta użytkowników zakłada w zakładce „Zarządzanie Dostępem”. Tabelę można przeszukiwać, filtrować po statusie oraz roli przypisanego użytkownika i sortować (rosnąco) po numerze inwentarzowym, producencie lub modelu. Uprawnienia są sprawdzane po stronie backendu, więc osoba bez odpowiedniej roli dostaje błąd `403`, nawet gdy wywoła API bezpośrednio.
+W aplikacji `manager` przenosi sprzęt listą w kolumnie „Przenieś do”, a `admin` zmienia lokalizację w formularzu edycji. `Admin` dodaje sprzęt przyciskiem „Dodaj sprzęt”, edytuje go przyciskiem „Edytuj” i usuwa przyciskiem „Usuń” w tabeli (po potwierdzeniu), a konta użytkowników zakłada w zakładce „Zarządzanie Dostępem”. Tabelę można przeszukiwać, filtrować po statusie oraz po osobie, której przypisano sprzęt, i sortować (rosnąco) po numerze inwentarzowym, producencie lub modelu. Uprawnienia są sprawdzane po stronie backendu, więc osoba bez odpowiedniej roli dostaje błąd `403`, nawet gdy wywoła API bezpośrednio.
 
 Rola użytkownika jest zapisana w tabeli `user` (`role_id`). Plik `backend/example_data.sql` dodaje lokalne konta testowe `admin@example.com` i `manager@example.com`. Służą tylko do lokalnego rozwoju – na produkcji tego pliku nie importuj i załóż własne konto admina. Szczegóły logowania znajdziesz w [kroku 7](#7-zaloguj-się).
-
-## Import i eksport CSV
-
-Na stronie ewidencji przycisk **Eksportuj CSV** pobiera wszystkie sprzęty z listy, również te ukryte przez bieżące wyszukiwanie lub filtry. Eksport zawiera nagłówki i pola: `inventory_number`, `manufacturer`, `model`, `purchase_date`, `purchase_price`, `location_id`, `status_id` oraz `assigned_to`. Plik jest kodowany jako UTF-8 i używa średnika jako separatora.
-
-Przycisk **Importuj CSV** jest dostępny dla administratora. Wybierz plik `.csv`; aplikacja sprawdza jego wiersze i wysyła wszystkie poprawne pozycje jednym zapytaniem (`POST /api/items/import`, maks. 1000 pozycji). Nowy numer inwentarzowy dodaje sprzęt, a istniejący numer aktualizuje go – puste pola w pliku zostawiają dotychczasowe dane, a wiersze bez zmian są pomijane. Błędne pozycje (na przykład numer powtórzony w pliku albo nieistniejące ID lokalizacji/użytkownika) są pomijane, a po zakończeniu wyświetla się liczba dodanych, zaktualizowanych i niezmienionych pozycji oraz błędy z numerami wierszy. Poprawne wiersze zapisują się w jednej transakcji, nawet gdy inne wiersze pliku zawierają błędy.
-
-Wymagany jest nagłówek `inventory_number`; pozostałe kolumny są opcjonalne. Pusty `status_id` przyjmuje domyślną wartość `1`. `purchase_date` podawaj w formacie `RRRR-MM-DD`, `purchase_price` jako nieujemną liczbę, a `location_id` i `assigned_to` jako ID istniejącej lokalizacji i użytkownika. ID w pliku eksportu można wykorzystać jako wzór. Import akceptuje pliki rozdzielane średnikami lub przecinkami; przy średnikach cena może używać przecinka dziesiętnego.
-
-Przykładowy plik:
-
-```csv
-inventory_number;manufacturer;model;purchase_date;purchase_price;location_id;status_id;assigned_to
-DEMO-001;Dell;Latitude 5450;2024-02-14;3299,00;;1;
-DEMO-002;Lenovo;ThinkPad E14;2023-09-20;2799,00;;1;
-```
 
 ## Testy
 
@@ -275,7 +259,7 @@ Z katalogu głównego projektu uruchom:
 npm test
 ```
 
-Testy backendu korzystają z wbudowanego runnera Node.js.
+`npm test` uruchamia testy backendu i frontendu za pomocą wbudowanego runnera Node.js.
 
 ## API
 

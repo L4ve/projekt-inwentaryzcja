@@ -74,7 +74,7 @@ function Toolbar({ search, onSearchChange, statusFilter, onStatusFilterChange, a
   )
 }
 
-function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChange, assignedFilter, onAssignedFilterChange, assignedUsers, onAssignedUsersChange }) {
+function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChange, assignedFilter, onAssignedFilterChange }) {
   const [items, setItems] = useState([])
   const [locations, setLocations] = useState([])
   const [users, setUsers] = useState([])
@@ -94,6 +94,14 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
 
   const canMove = role === 'manager'
   const isAdmin = role === 'admin'
+  const usersById = new Map()
+  for (const item of items) {
+    const user = item.assignedUser
+    if (user?.id != null && user.email) {
+      usersById.set(user.id, { id: user.id, email: user.email })
+    }
+  }
+  const assignedUsers = [...usersById.values()].sort((first, second) => first.email.localeCompare(second.email))
 
   async function loadItems() {
     try {
@@ -132,18 +140,6 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
   useEffect(() => {
     loadUsers()
   }, [isAdmin])
-
-  useEffect(() => {
-    const usersById = new Map()
-    for (const item of items) {
-      const user = item.assignedUser
-      if (user?.id != null && user.email) {
-        usersById.set(user.id, { id: user.id, email: user.email })
-      }
-    }
-    const users = [...usersById.values()].sort((first, second) => first.email.localeCompare(second.email))
-    onAssignedUsersChange(users)
-  }, [items, onAssignedUsersChange])
 
   useEffect(() => {
     document.body.style.overflow = showForm || showScanner || labelItem ? 'hidden' : ''
@@ -308,7 +304,6 @@ function Items({ role, search, onSearchChange, statusFilter, onStatusFilterChang
     onStatusFilterChange,
     assignedFilter,
     onAssignedFilterChange,
-    assignedUsers,
     sortBy,
     onSortChange: setSortBy,
   }

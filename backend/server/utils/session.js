@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { Op } from 'sequelize'
 import { authCookieName, isProduction } from '../config.js'
 import { Session } from '../models/index.js'
 
@@ -15,6 +16,11 @@ export function getCookie(req, name) {
 }
 
 export async function createSession(res, userId) {
+  await Session.destroy({
+    where: {
+      expires_at: { [Op.lt]: new Date() },
+    },
+  })
   const sessionToken = randomBytes(32).toString('base64url')
   await Session.create({
     token_hash: hashToken(sessionToken),

@@ -50,7 +50,7 @@ function Login({ apiUrl, onLogin, onBack }) {
         </div>
         <div className="card-body p-4">
           <h1 className="h4 fw-semibold mb-1">Panel logowania</h1>
-          <p className="text-secondary mb-4">Logowanie dla moderatorów i administratorów.</p>
+          <p className="text-secondary mb-4">Logowanie dla managerów i administratorów.</p>
           <label className="form-label small fw-medium" htmlFor="user-email">Adres email</label>
           <input className="form-control mb-3" id="user-email" type="email" maxLength="254" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" required/>
           <label className="form-label small fw-medium" htmlFor="password">Hasło</label>
