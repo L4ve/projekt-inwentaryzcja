@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { request } from "../api/request";
 
 // Okienko zmiany hasła.
 // isOwnAccount = true  -> admin zmienia swoje hasło (trzeba podać obecne)
 // isOwnAccount = false -> admin ustawia nowe hasło innej osobie
-function ChangePassword({ apiUrl, user, isOwnAccount, onClose, onSessionExpired }) {
+function ChangePassword({ user, isOwnAccount, onClose }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
@@ -26,32 +27,17 @@ function ChangePassword({ apiUrl, user, isOwnAccount, onClose, onSessionExpired 
       return setError("Hasła nie są takie same.");
     }
 
-    let url = `${apiUrl}/api/admin/users/${user.id}/password`;
+    let path = `/api/admin/users/${user.id}/password`;
     let body = { password: newPassword };
     if (isOwnAccount) {
-      url = `${apiUrl}/api/admin/password`;
+      path = "/api/admin/password";
       body = { currentPassword, newPassword };
     }
 
     setIsSaving(true);
 
     try {
-      const response = await fetch(url, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(body),
-      });
-      if (response.status === 401) {
-        onSessionExpired();
-        return;
-      }
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Nie udało się zmienić hasła.");
-      }
-
+      const data = await request("PATCH", path, body);
       setCurrentPassword("");
       setNewPassword("");
       setRepeatPassword("");

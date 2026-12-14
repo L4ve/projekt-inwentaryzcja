@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { request } from "../api/request";
 
 const actionNames = {
   create: "Dodanie",
@@ -7,24 +8,17 @@ const actionNames = {
   status_change: "Zmiana statusu",
 };
 
-function LogsPage({ apiUrl, onSessionExpired }) {
+function LogsPage() {
   const [logs, setLogs] = useState([]);
   const [action, setAction] = useState("");
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch(`${apiUrl}/api/logs`, { credentials: "include" })
-      .then((response) => {
-        if (response.status === 401) onSessionExpired();
-        if (!response.ok) {
-          throw new Error("Nie udało się pobrać logów.");
-        }
-        return response.json();
-      })
+    request("GET", "/api/logs")
       .then(setLogs)
       .catch((loadError) => setError(loadError.message));
-  }, [apiUrl, onSessionExpired]);
+  }, []);
 
   const searchText = search.trim().toLowerCase();
 

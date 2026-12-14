@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { request } from "../api/request";
 
-function Login({ apiUrl, onLogin, onBack }) {
+function Login({ message, onLogin, onBack }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -21,18 +22,7 @@ function Login({ apiUrl, onLogin, onBack }) {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(`${apiUrl}/api/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ email: normalizedEmail, password }),
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Logowanie nie powiodło się.");
-      }
-
+      const data = await request("POST", "/api/auth/login", { email: normalizedEmail, password });
       onLogin(data.user);
     } catch (loginError) {
       setError(loginError.message);
@@ -51,6 +41,7 @@ function Login({ apiUrl, onLogin, onBack }) {
         <div className="card-body p-4">
           <h1 className="h4 fw-semibold mb-1">Panel logowania</h1>
           <p className="text-secondary mb-4">Logowanie dla managerów i administratorów.</p>
+          {message && <div className="alert alert-warning" role="alert">{message}</div>}
           <label className="form-label small fw-medium" htmlFor="user-email">Adres email</label>
           <input className="form-control mb-3" id="user-email" type="email" maxLength="254" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" required/>
           <label className="form-label small fw-medium" htmlFor="password">Hasło</label>
