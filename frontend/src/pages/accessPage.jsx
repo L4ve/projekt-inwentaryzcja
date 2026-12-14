@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import ChangePassword from "../components/ChangePassword";
+import { request } from "../api/request";
 
-function AccessPage({ apiUrl, currentUserId, onSessionExpired }) {
+function AccessPage({ currentUserId }) {
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [form, setForm] = useState({ email: "", password: "", roleId: "2" });
@@ -12,18 +13,12 @@ function AccessPage({ apiUrl, currentUserId, onSessionExpired }) {
 
   const loadUsers = useCallback(async () => {
     const [usersResponse, rolesResponse] = await Promise.all([
-      fetch(`${apiUrl}/api/admin/users`, { credentials: "include" }),
-      fetch(`${apiUrl}/api/admin/roles`, { credentials: "include" }),
+      request("GET", "/api/admin/users"),
+      request("GET", "/api/admin/roles"),
     ]);
-    if (usersResponse.status === 401 || rolesResponse.status === 401) {
-      onSessionExpired();
-    }
-    if (!usersResponse.ok || !rolesResponse.ok) {
-      throw new Error("Nie udało się pobrać użytkowników.");
-    }
-    setUsers(await usersResponse.json());
-    setRoles(await rolesResponse.json());
-  }, [apiUrl, onSessionExpired]);
+    setUsers(usersResponse);
+    setRoles(rolesResponse);
+  }, []);
 
   useEffect(() => {
     loadUsers().catch((loadError) => setError(loadError.message));
@@ -47,18 +42,11 @@ function AccessPage({ apiUrl, currentUserId, onSessionExpired }) {
     if (form.password.trim() === "") {
       return setError("Hasło nie może składać się z samych spacji.");
     }
-    const response = await fetch(`${apiUrl}/api/admin/users`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ ...form, email, roleId: Number(form.roleId) }),
-    });
-    if (response.status === 401) {
-      onSessionExpired();
-      return;
+    try {
+      await request("POST", "/api/admin/users", { ...form, email, roleId: Number(form.roleId) });
+    } catch (createError) {
+      return setError(createError.message);
     }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) return setError(data.error || "Nie udało się utworzyć użytkownika.");
     setForm({ email: "", password: "", roleId: "2" });
     setMessage("Użytkownik został utworzony.");
     await loadUsers();
@@ -66,18 +54,11 @@ function AccessPage({ apiUrl, currentUserId, onSessionExpired }) {
 
   async function changeRole(id, roleId) {
     clearMessages();
-    const response = await fetch(`${apiUrl}/api/admin/users/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ roleId: Number(roleId) }),
-    });
-    if (response.status === 401) {
-      onSessionExpired();
-      return;
+    try {
+      await request("PATCH", `/api/admin/users/${id}`, { roleId: Number(roleId) });
+    } catch (changeError) {
+      return setError(changeError.message);
     }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) return setError(data.error || "Nie udało się zmienić roli.");
     setPendingRoles((current) => {
       const next = { ...current };
       delete next[id];
@@ -89,17 +70,10 @@ function AccessPage({ apiUrl, currentUserId, onSessionExpired }) {
   async function removeUser(id) {
     if (!window.confirm("Czy na pewno usunąć tego użytkownika?")) return;
     clearMessages();
-    const response = await fetch(`${apiUrl}/api/admin/users/${id}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
-    if (response.status === 401) {
-      onSessionExpired();
-      return;
-    }
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      return setError(data.error || "Nie udało się usunąć użytkownika.");
+    try {
+      await request("DELETE", `/api/admin/users/${id}`);
+    } catch (removeError) {
+      return setError(removeError.message);
     }
     await loadUsers();
   }
@@ -170,11 +144,9 @@ function AccessPage({ apiUrl, currentUserId, onSessionExpired }) {
       </div>
       {passwordUser && (
         <ChangePassword
-          apiUrl={apiUrl}
           user={passwordUser}
           isOwnAccount={passwordUser.id === currentUserId}
           onClose={() => setPasswordUser(null)}
-          onSessionExpired={onSessionExpired}
         />
       )}
     </div>

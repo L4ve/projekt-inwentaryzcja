@@ -6,8 +6,8 @@ import Items from "./components/Items";
 import AccessPage from "./pages/accessPage";
 import InventoryPage from "./pages/inventoryPage";
 import LogsPage from "./pages/logsPage";
+import { request } from "./api/request";
 
-const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "" : "http://localhost:4000");
 const PAGES = ["equipment", "inventory", "logs", "access", "login"];
 
 function getPageFromHash() {
@@ -19,7 +19,6 @@ function App() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("Wszystkie");
   const [assigned, setAssigned] = useState("Wszyscy");
-  const [assignedUsers, setAssignedUsers] = useState([]);
   const [activePage, setActivePage] = useState(getPageFromHash);
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -66,36 +65,43 @@ function App() {
   }, [handleSessionExpired]);
 
   useEffect(() => {
+    async function refreshRole() {
+      try {
+        const data = await request("GET", "/api/auth/me");
+        setUser(data?.user || null);
+      } catch {
+        // Network or session errors are handled by request/handleSessionExpired.
+      }
+    }
+
+    window.addEventListener("inventory:role-forbidden", refreshRole);
+    return () => window.removeEventListener("inventory:role-forbidden", refreshRole);
+  }, []);
+
+  useEffect(() => {
+    if (user && activePage === "login") {
+      goToPage("equipment", true);
+    }
+  }, [user, activePage, goToPage]);
+
+  useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     document.documentElement.setAttribute("data-bs-theme", theme);
     localStorage.setItem("theme", theme);
   }, [theme]);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/auth/me`, { credentials: "include" })
-      .then((response) => (response.ok ? response.json() : null))
+    request("GET", "/api/auth/me")
       .then((data) => setUser(data?.user || null))
       .catch(() => setUser(null))
       .finally(() => setAuthChecked(true));
   }, []);
 
   async function handleLogout() {
-    let response;
     try {
-      response = await fetch(`${API_URL}/api/auth/logout`, {
-        method: "POST",
-        credentials: "include",
-      });
-    } catch {
-      setLogoutError("Nie udało się połączyć z serwerem. Spróbuj ponownie.");
-      return;
-    }
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      setLogoutError(
-        typeof data?.error === "string" ? data.error : "Nie udało się wylogować."
-      );
+      await request("POST", "/api/auth/logout");
+    } catch (logoutRequestError) {
+      setLogoutError(logoutRequestError.message || "Nie udało się wylogować.");
       return;
     }
 
@@ -106,7 +112,8 @@ function App() {
     goToPage("equipment");
   }
 
-  if (!authChecked) {
+  // „Sprzęt” widzi też gość, więc nie czeka na sprawdzenie sesji
+  if (!authChecked && activePage !== "equipment") {
     return <div className="min-vh-100 d-flex align-items-center justify-content-center text-secondary">Sprawdzanie sesji...</div>;
   }
 
@@ -121,10 +128,14 @@ function App() {
 
   if (!user && activePage === "login") {
     return (
-      <>
-        {authMessage && <div className="alert alert-warning m-3" role="alert">{authMessage}</div>}
-        <Login apiUrl={API_URL} onLogin={handleLogin} onBack={() => goToPage("equipment")} />
-      </>
+      <Login
+        message={authMessage}
+        onLogin={handleLogin}
+        onBack={() => {
+          setAuthMessage("");
+          goToPage("equipment");
+        }}
+      />
     );
   }
 
@@ -164,15 +175,16 @@ function App() {
             </span>
           </button>
 
-          {user ? (
+          {user && (
             <>
               <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={handleLogout} aria-label="Wyloguj">
                 <i className="bi bi-box-arrow-right" />
                 <span className="d-none d-sm-inline">Wyloguj</span>
               </button>
-              {logoutError && <span className="small text-danger" role="alert">{logoutError}</span>}
             </>
-          ) : (
+          )}
+
+          {!user && authChecked && (
             <button className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2" type="button" onClick={() => goToPage("login")} aria-label="Panel logowania">
               <i className="bi bi-box-arrow-in-right" />
               <span className="d-none d-sm-inline">Panel logowania</span>
@@ -193,6 +205,11 @@ function App() {
         {user && <Sidebar activePage={activePage} setActivePage={goToPage} isAdmin={role === "admin"} canSeeLogs={canSeeLogs} isOpen={menuOpen} />}
 
         <main className="main flex-grow-1 p-3 p-md-4">
+          {logoutError && (
+            <div className="alert alert-danger" role="alert">
+              {logoutError}
+            </div>
+          )}
           {activePage === "equipment" && (
             <Items
               role={role}
@@ -202,8 +219,6 @@ function App() {
               onStatusFilterChange={setStatus}
               assignedFilter={assigned}
               onAssignedFilterChange={setAssigned}
-              assignedUsers={assignedUsers}
-              onAssignedUsersChange={setAssignedUsers}
             />
           )}
 
@@ -212,11 +227,11 @@ function App() {
           )}
 
           {activePage === "logs" && (
-            canSeeLogs ? <LogsPage apiUrl={API_URL} onSessionExpired={handleSessionExpired} /> :<h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
+            canSeeLogs ? <LogsPage /> :<h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
           )}
 
           {activePage === "access" && (
-            role === "admin" ? <AccessPage apiUrl={API_URL} currentUserId={user.id} onSessionExpired={handleSessionExpired} /> : <h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
+            role === "admin" ? <AccessPage currentUserId={user.id} /> : <h1 className="h4 fw-semibold mb-3">Brak uprawnień</h1>
           )}
         </main>
       </div>

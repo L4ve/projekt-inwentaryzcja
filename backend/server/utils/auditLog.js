@@ -5,6 +5,7 @@ export const actions = {
   update: 2,
   delete: 3,
   statusChange: 6,
+  move: 8,
 }
 
 export async function saveLog(userId, itemId, actionId, details) {

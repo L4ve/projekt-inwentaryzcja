@@ -6,6 +6,7 @@ import itemsRoutes from './routes/items.js'
 import locationsRoutes from './routes/locations.js'
 import logsRoutes from './routes/logs.js'
 import statusRoutes from './routes/status.js'
+import statusesRoutes from './routes/statuses.js'
 import usersRoutes from './routes/users.js'
 import { json, schema } from './utils/docs.js'
 
@@ -174,6 +175,7 @@ export async function setupApi(app) {
       ...itemsRoutes,
       ...locationsRoutes,
       ...logsRoutes,
+      ...statusesRoutes,
     ],
     docsPath: '/openapi.json',
   })

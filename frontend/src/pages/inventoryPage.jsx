@@ -66,11 +66,15 @@ function InventoryPage() {
     try {
       sessionStorage.setItem(inventoryProgressKey, JSON.stringify({ locationId, scannedCodes }));
     } catch {
-      // Storage can be unavailable in private browsing.
+      // W trybie prywatnym przeglądarka może nie pozwolić na zapis.
     }
   }, [locationId, scannedCodes]);
 
   function handleScan(code) {
+    if (scannedCodes.includes(code)) {
+      return;
+    }
+    beep(items.some((item) => item.inventory_number === code));
     setScannedCodes((previousCodes) => {
       if (previousCodes.includes(code)) {
         return previousCodes;
@@ -79,20 +83,24 @@ function InventoryPage() {
     });
   }
 
-    useEffect(() => {
-    const lastCode = scannedCodes[scannedCodes.length - 1];
-    if (lastCode) {
-      beep(items.some((item) => item.inventory_number === lastCode));
-    }
-  }, [scannedCodes]);
-
   function toggleScanning() {
     unlockSound();
     setIsScanning(!isScanning);
   }
 
   function changeLocation(event) {
+    if (scannedCodes.length > 0 && !window.confirm("Usunąć zeskanowane kody?")) {
+      event.target.value = locationId;
+      return;
+    }
     setLocationId(event.target.value);
+    setScannedCodes([]);
+  }
+
+  function clearScannedCodes() {
+    if (scannedCodes.length > 0 && !window.confirm("Usunąć zeskanowane kody?")) {
+      return;
+    }
     setScannedCodes([]);
   }
 
@@ -142,8 +150,8 @@ function InventoryPage() {
             <i className={isScanning ? "bi bi-stop-circle" : "bi bi-upc-scan"} />
             {isScanning ? "Zakończ skanowanie" : "Rozpocznij skanowanie"}
           </button>
-          <button className="btn btn-outline-secondary" type="button" disabled={scannedCodes.length === 0} onClick={() => setScannedCodes([])}>Wyczyść</button>
-           <button className="btn btn-outline-secondary d-flex align-items-center gap-2" type="button" disabled={expectedItems.length === 0} onClick={() => printLabelSheet(expectedItems)}>
+          <button className="btn btn-outline-secondary" type="button" disabled={scannedCodes.length === 0} onClick={clearScannedCodes}>Wyczyść</button>
+          <button className="btn btn-outline-secondary d-flex align-items-center gap-2" type="button" disabled={expectedItems.length === 0} onClick={() => printLabelSheet(expectedItems)}>
             <i className="bi bi-printer" />
             Drukuj naklejki sali
           </button>

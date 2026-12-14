@@ -159,4 +159,5 @@ INSERT INTO `audit_action` (`id`, `name`) VALUES
     (4, 'assign'),
     (5, 'return'),
     (6, 'status_change'),
-    (7, 'login');
+    (7, 'login'),
+    (8, 'move');
